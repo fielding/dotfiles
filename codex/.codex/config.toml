@@ -50,7 +50,7 @@ enabled = false
 
 [desktop]
 followUpQueueMode = "steer"
-conversationDetailMode = "STEPS_COMMANDS"
+conversationDetailMode = "STEPS_PROSE"
 ambient-suggestions-enabled = true
 keepRemoteControlAwakeWhilePluggedIn = true
 
