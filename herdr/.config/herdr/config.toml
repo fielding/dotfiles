@@ -9,3 +9,27 @@ agent_panel_sort = "spaces"
 
 [experimental]
 pane_history = true
+
+[theme]
+name = "terminal"
+
+[theme.custom]
+accent = "#458ae2"
+panel_bg = "#282b31"
+sidebar_bg = "reset"
+active_row_bg = "#282b31"
+selection_bg = "#3a3d42"
+surface0 = "#3a3d42"
+surface1 = "#4a4d52"
+surface_dim = "#282b31"
+overlay0 = "#5a5d62"
+overlay1 = "#828079"
+text = "#dbd6cc"
+subtext0 = "#828079"
+mauve = "#8f72e3"
+green = "#04b372"
+yellow = "#f2a633"
+red = "#e7349c"
+blue = "#458ae2"
+teal = "#1ad0d6"
+peach = "#f26c33"
