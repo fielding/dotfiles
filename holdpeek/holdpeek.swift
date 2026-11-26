@@ -11,10 +11,15 @@
 // the keypress path and cannot interfere with hotkey daemons like skhd (an
 // earlier keyDown tap here was breaking skhd's repeated ctrl+N window-cycling).
 //
+// Commands run one at a time, each to completion: `--on` is slower than
+// `--off`, and a quick release used to let the hide land before the show,
+// leaving the map up with nothing left to close it. `--off` runs on every
+// release, so it must be idempotent; that also means a plain tap of the
+// modifier always dismisses the map, whatever left it up.
+//
 // Robustness: event taps can be briefly disabled by the system under load,
-// dropping the release event and leaving the peek stuck "on". So a poll
-// (`--poll-ms`) reads the REAL modifier state via CGEventSource and force-hides
-// if the map is up while the modifier isn't actually held. Self-healing.
+// dropping the release event. So a poll (`--poll-ms`) reads the REAL modifier
+// state via CGEventSource and hides if the modifier isn't actually held.
 //
 // Usage: holdpeek --mod control --hold-ms 350 --poll-ms 200 --on CMD --off CMD [--debug]
 //
@@ -59,12 +64,23 @@ func logd(_ s: String) {
     FileHandle.standardError.write(String(format: "[%.3f] %@\n", t, s).data(using: .utf8)!)
 }
 
+// Serial, so --on and --off can never finish out of order. A hung command is
+// killed after 2s rather than wedging every peek after it.
+let cmdQueue = DispatchQueue(label: "holdpeek.cmd")
 func runShell(_ cmd: String) {
     guard !cmd.isEmpty else { return }
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/bin/sh")
-    p.arguments = ["-c", cmd]
-    try? p.run()
+    cmdQueue.async {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", cmd]
+        let done = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in done.signal() }
+        guard (try? p.run()) != nil else { return }
+        if done.wait(timeout: .now() + 2) == .timedOut {
+            p.terminate()
+            logd("command timed out: \(cmd)")
+        }
+    }
 }
 
 // ── state (single-threaded: tap callback + timers all on the main run loop) ───
@@ -79,7 +95,7 @@ final class Watcher {
     }
     func hide(_ why: String) {
         pending?.cancel(); pending = nil
-        if showing { showing = false; runShell(offCmd); logd("hide (\(why))") }
+        showing = false; runShell(offCmd); logd("hide (\(why))")
     }
 
     func setDown(_ down: Bool, _ why: String) {
@@ -100,9 +116,7 @@ final class Watcher {
 
     // the backstop: reconcile against the real hardware modifier state.
     func poll() {
-        let real = CGEventSource.flagsState(.combinedSessionState).contains(modMask)
-        if showing && !real { modDown = false; hide("poll-heal") ; return }
-        setDown(real, "poll")
+        setDown(CGEventSource.flagsState(.combinedSessionState).contains(modMask), "poll")
     }
 }
 let watcher = Watcher()
