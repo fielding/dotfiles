@@ -70,7 +70,7 @@ switcher < o : skl switcher o organize; ~/bin/yabai-organize &; \
     sketchybar --trigger keybind_flash ACTION="organize"
 
 ## launch terminal
-switcher < return : skl switcher return term; ~/bin/ghostty-create-window; skhd -k 'escape'
+switcher < return : skl switcher return term; ~/bin/rex-create-window; skhd -k 'escape'
 
 ## move window to desktop and follow
 switcher < cmd + shift - 1 : skl switcher cmd+shift+1 move+follow:1; yabai -m window --space 1; yabai -m space --focus 1
@@ -228,8 +228,8 @@ meet < q : skl meet q leave; osascript -e 'tell application "System Events" to k
 ## hyper + d: quick mic toggle
 cmd + shift + alt + ctrl - d : skl default hyper+d mic; osascript -e 'tell application "System Events" to keystroke "d" using command down'
 
-# quick ghostty - cmd+shift+return to open new ghostty window
-cmd + shift - return : skl default cmd+shift+return term; ~/bin/ghostty-create-window
+# quick terminal - cmd+shift+return to open a new Rex window
+cmd + shift - return : skl default cmd+shift+return term; ~/bin/rex-create-window
 
 # space-map HUD is shown by HOLDING ctrl (holdpeek daemon owns it) — no manual
 # toggle here, so two controllers can't fight over the popup's state.
