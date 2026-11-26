@@ -64,10 +64,11 @@ FZF_DEFAULT_OPTS='--color fg:7,bg:0,hl:1,fg+:15,bg+:0,hl+:9
 FZF_DEFAULT_COMMAND='rg --files --hidden --follow --glob="!.git/*"'
 export FZF_DEFAULT_COMMAND FZF_DEFAULT_OPTS
 
-# PATH
-PATH="$HOME/bin:$BREW_PATH/bin:$BREW_PATH/opt/coreutils/libexec/gnubin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+# PATH: our directories first, then whatever the parent passed down (Rex, IDE
+# terminals and other launchers put their own tools there).
+PATH="$HOME/bin:$BREW_PATH/bin:$BREW_PATH/opt/coreutils/libexec/gnubin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin${PATH:+:$PATH}"
 [ -n "${ANDROID_HOME:-}" ] && PATH="$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools"
-# Rex exports REX_BIN_DIR into shells it spawns; the reset above would otherwise drop its CLI.
+# Rex sets REX_BIN_DIR in shells it spawns even when PATH doesn't carry it.
 [ -n "${REX_BIN_DIR:-}" ] && PATH="$PATH:$REX_BIN_DIR"
 export PATH
 
@@ -77,3 +78,23 @@ export OPENAI_API_KEY
 . "$HOME/.cargo/env"
 
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
+
+# Every nested shell prepends the list above again; keep the first occurrence of each entry.
+if [ -n "${ZSH_VERSION:-}" ]; then
+  # zsh doesn't split unquoted $PATH on IFS, but it can dedupe its path array.
+  typeset -U path PATH
+else
+  _path=
+  _ifs=$IFS
+  IFS=:
+  for _dir in $PATH; do
+    case ":$_path:" in
+      *":$_dir:"*) ;;
+      *) _path="${_path:+$_path:}$_dir" ;;
+    esac
+  done
+  IFS=$_ifs
+  PATH=$_path
+  export PATH
+  unset _path _ifs _dir
+fi
