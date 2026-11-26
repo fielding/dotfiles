@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-is_term='.app=="Ghostty" or .app=="Terminal" or .app=="iTerm2" or .app=="kitty" or .app=="Alacritty" or .app=="WezTerm"'
+is_term='.app=="Ghostty" or .app=="Terminal" or .app=="iTerm2" or .app=="kitty" or .app=="Alacritty" or .app=="WezTerm" or .app=="Rex"'
 
 focused=$(yabai -m query --windows --window 2>/dev/null \
   | jq -r "if ($is_term) then \"yes\" else \"no\" end" 2>/dev/null || echo no)
