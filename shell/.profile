@@ -8,9 +8,11 @@ export HOSTNAME
 BREW_PATH=/opt/homebrew
 export BREW_PATH
 
-# GPG
-GPG_TTY=$(tty)
-export GPG_TTY
+# GPG (only meaningful with a terminal; scripts and agents run without one)
+if [ -t 0 ]; then
+  GPG_TTY=$(tty)
+  export GPG_TTY
+fi
 
 # Java (whichever JDK is current)
 if [ -x /usr/libexec/java_home ]; then
