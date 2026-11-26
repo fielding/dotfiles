@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# rex-projects — list project directories for the Rex sessionizer.
+#
+# Prints one line per candidate directory, most recent commit first:
+#   <last-commit-epoch> TAB <is-git 0|1> TAB <session label> TAB <dir>
+# Non-git directories are listed with epoch 0 so the caller can still offer
+# them when a session with their label is already open.
+
+set -euo pipefail
+
+PROJECT_DIRS=(
+  "$HOME/src/hack"
+  "$HOME/src/work"
+  "$HOME/src/oss"
+  "$HOME/src/research"
+  "$HOME/src/scratch"
+  "$HOME/etc"
+)
+
+# Two levels deep under these (e.g. ~/src/work/freed/comms)
+DEEP_DIRS=(
+  "$HOME/src/work"
+)
+
+session_label() {
+  local dir="$1" d
+  local parent base
+  parent=$(basename "$(dirname "$dir")")
+  base=$(basename "$dir")
+  for d in "${DEEP_DIRS[@]}"; do
+    if [[ "$dir" == "$d"/* ]]; then
+      base="${parent}-${base}"
+      break
+    fi
+  done
+  printf '%s' "$base" | tr '.:' '--'
+}
+
+if [[ "${1:-}" == "--label" ]]; then
+  session_label "${2:?usage: rex-projects --label DIR}"
+  echo
+  exit 0
+fi
+
+{
+  for d in "${PROJECT_DIRS[@]}"; do
+    [[ -d "$d" ]] || continue
+    echo "$d"
+    find "$d" -mindepth 1 -maxdepth 1 -type d 2>/dev/null
+  done
+  for d in "${DEEP_DIRS[@]}"; do
+    find "$d" -mindepth 2 -maxdepth 2 -type d 2>/dev/null
+  done
+} | sort -u | while IFS= read -r dir; do
+  label=$(session_label "$dir")
+  if [[ -d "$dir/.git" ]]; then
+    printf '1\t%s\t%s\n' "$label" "$dir"
+  else
+    printf '0\t%s\t%s\n' "$label" "$dir"
+  fi
+done | tr '\n' '\0' | xargs -0 -P8 -n1 bash -c '
+  IFS=$'"'"'\t'"'"' read -r git label dir <<< "$1"
+  epoch=0
+  [[ "$git" == 1 ]] && epoch=$(git -C "$dir" log -1 --format=%ct 2>/dev/null || echo 0)
+  printf "%s\t%s\t%s\t%s\n" "${epoch:-0}" "$git" "$label" "$dir"
+' _ | sort -t$'\t' -k1,1rn
