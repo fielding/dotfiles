@@ -144,6 +144,7 @@
   "skipWorkflowUsageWarning": true,
   "theme": "custom:human-plus-plus",
   "editorMode": "vim",
+  "switchModelsOnFlag": true,
   "remoteControlAtStartup": true,
   "agentPushNotifEnabled": true,
   "voiceEnabled": true
