@@ -26,3 +26,16 @@ rex.bind("ctrl+space>w", "client.tab.rename")
 rex.bind("ctrl+space>z", "pane.zoom")
 rex.bind("ctrl+space>x", "pane.close")
 rex.bind("ctrl+space>[", "pane.copy_mode.enter")
+
+-- ── Panes (what tmux-pain-control provided) ──────────────────────────────────
+
+local directions = { h = "left", j = "down", k = "up", l = "right" }
+for key, direction in pairs(directions) do
+  rex.bind("ctrl+space>" .. key, "pane.focus", { direction = direction })
+  rex.bind("ctrl+space>ctrl+" .. key, "pane.focus", { direction = direction })
+  rex.bind("ctrl+space>shift+" .. key, "pane.resize", { direction = direction })
+end
+rex.bind("ctrl+space>shift+\\", "pane.split", { direction = "right" })
+rex.bind("ctrl+space>-", "pane.split", { direction = "down" })
+rex.bind("ctrl+space>shift+,", "client.tab.move.backward")
+rex.bind("ctrl+space>shift+.", "client.tab.move.forward")
