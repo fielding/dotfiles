@@ -6,10 +6,13 @@
 // working while the peek is up. That's the whole reason this exists instead of
 // skhd (no modifier-hold/release events) or a Karabiner rule (consumes the key).
 //
-// Logic: hold the modifier `--hold-ms` → run `--on`; release it → run `--off`.
-// It watches ONLY modifier flags, never keystrokes, so it stays entirely out of
-// the keypress path and cannot interfere with hotkey daemons like skhd (an
-// earlier keyDown tap here was breaking skhd's repeated ctrl+N window-cycling).
+// Logic: hold the modifier ALONE for `--hold-ms` with no key or click in
+// between → run `--on`; release it → run `--off`. A chord (ctrl+w in a shell,
+// hyper+d, caps-as-ctrl) is not a peek, so it never opens. Keys and clicks are
+// read from CGEventSource's "seconds since last event" rather than a keyDown
+// tap, so the tap stays out of the keypress path and cannot interfere with
+// hotkey daemons like skhd (an earlier keyDown tap here was breaking skhd's
+// repeated ctrl+N window-cycling).
 //
 // Commands run one at a time, each to completion: `--on` is slower than
 // `--off`, and a quick release used to let the hide land before the show,
@@ -83,9 +86,22 @@ func runShell(_ cmd: String) {
     }
 }
 
+let allMods: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift]
+func alone(_ flags: CGEventFlags) -> Bool { flags.intersection(allMods) == modMask }
+
+// Anything typed or clicked within the last `secs` turns the hold into a chord
+func inputWithin(_ secs: Double) -> Bool {
+    let kinds: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+    return kinds.contains {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < secs
+    }
+}
+
 // ── state (single-threaded: tap callback + timers all on the main run loop) ───
 final class Watcher {
     var modDown = false
+    var flags: CGEventFlags = []
+    var downAt = 0.0
     var showing = false
     var pending: DispatchWorkItem?
 
@@ -103,7 +119,12 @@ final class Watcher {
         modDown = down
         if down {
             pending?.cancel()
-            let w = DispatchWorkItem { if watcher.modDown { watcher.show("held") } }
+            downAt = ProcessInfo.processInfo.systemUptime
+            let w = DispatchWorkItem {
+                let held = ProcessInfo.processInfo.systemUptime - watcher.downAt
+                if watcher.modDown && alone(watcher.flags) && !inputWithin(held) { watcher.show("held") }
+                else { logd("chord, not a peek") }
+            }
             pending = w
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(holdMs), execute: w)
             logd("down (\(why))")
@@ -112,11 +133,12 @@ final class Watcher {
         }
     }
 
-    func onFlags(_ flags: CGEventFlags) { setDown(flags.contains(modMask), "flags") }
+    func onFlags(_ flags: CGEventFlags) { self.flags = flags; setDown(flags.contains(modMask), "flags") }
 
     // the backstop: reconcile against the real hardware modifier state.
     func poll() {
-        setDown(CGEventSource.flagsState(.combinedSessionState).contains(modMask), "poll")
+        flags = CGEventSource.flagsState(.combinedSessionState)
+        setDown(flags.contains(modMask), "poll")
     }
 }
 let watcher = Watcher()
