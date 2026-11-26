@@ -260,6 +260,15 @@ class FixedRouting(unittest.TestCase):
         for wid in (1, 2, 3):
             self.assertEqual(plan.decisions[wid].resolution, "fixed:hub")
 
+    def test_rex_window_is_a_hub_whatever_its_title(self):
+        st = desktop([win(1, "Rex", "Tmux to Rex keybinding migration - Onboarding", 6),
+                      win(2, "Rex", "~/src/hack/fite", 4)])
+        plan, _, errors = run(st, folio())
+        self.assertEqual(errors, [])
+        self.assertEqual(moves(plan), {1: 1, 2: 1})
+        for wid in (1, 2):
+            self.assertEqual(plan.decisions[wid].resolution, "fixed:hub")
+
     def test_hostname_prefixed_title_without_herdr_is_not_a_hub(self):
         st = desktop([win(1, "Ghostty", "m5.local: Nwallet", 4)])
         plan, _, _ = run(st, folio())

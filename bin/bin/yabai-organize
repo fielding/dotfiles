@@ -105,7 +105,9 @@ DEFAULT_RULES: dict[str, Any] = {
                    "Console", "Calculator", "Font Book", "Dictionary", "App Store"],
     # yabai cannot move these panels; the rest of the ignore set is derived from can-move/role.
     "ignored_apps": ["NordVPN", "Mullvad VPN", "ProtonVPN", "Tailscale", "WireGuard"],
-    "terminal_apps": ["Ghostty", "Terminal", "iTerm2", "kitty", "Alacritty", "WezTerm"],
+    "terminal_apps": ["Ghostty", "Terminal", "iTerm2", "kitty", "Alacritty", "WezTerm", "Rex"],
+    # Terminal apps whose every window shows a multiplexer hosting many projects, so each one is a hub.
+    "multiplexer_apps": ["Rex"],
     "browser_apps": ["Google Chrome", "Chromium", "Brave Browser", "Safari", "Firefox", "Arc", "Zen"],
     # Apps whose windows can plausibly belong to a project and so may be put to Jev.
     "project_apps": ["Zed", "Code", "Visual Studio Code", "Cursor", "Xcode", "IntelliJ IDEA",
@@ -995,6 +997,12 @@ def is_hub_title(title: str, state: DesktopState, rules: dict[str, Any]) -> bool
     return workspace in state.herdr_workspaces or any(s.is_hub for s in state.sessions)
 
 
+def is_hub_window(w: Window, state: DesktopState, rules: dict[str, Any]) -> bool:
+    if w.app in rules.get("multiplexer_apps", []):
+        return True
+    return w.app in rules["terminal_apps"] and is_hub_title(w.title.strip(), state, rules)
+
+
 def is_media_title(page_title: str, rules: dict[str, Any]) -> bool:
     return any(re.search(pat, page_title, re.I) for pat in rules.get("media_title_patterns", []))
 
@@ -1013,7 +1021,7 @@ def classify_fixed_windows(state: DesktopState, rules: dict[str, Any]) -> dict[i
         if fixed:
             decisions[w.id] = decision_for(w, "fixed", target=fixed[0], resolution=f"fixed:{fixed[1]}")
             continue
-        if w.app in rules["terminal_apps"] and is_hub_title(w.title.strip(), state, rules):
+        if is_hub_window(w, state, rules):
             decisions[w.id] = decision_for(w, "fixed", target=SPACE_MAIN, resolution="fixed:hub")
             continue
         generic = len(state.tabs.get(w.id, [])) >= int(rules["generic_browser_tabs"])
@@ -1936,7 +1944,7 @@ def validate_plan(plan: Plan, state: DesktopState, rules: dict[str, Any], regist
             fixed = fixed_target(w.app, rules)
             if fixed and m.to_space != fixed[0]:
                 errors.append(f"window {m.window_id}: {w.app} is fixed to {fixed[0]} but targeted {m.to_space}")
-            if w.app in rules["terminal_apps"] and is_hub_title(w.title.strip(), state, rules) and m.to_space != SPACE_MAIN:
+            if is_hub_window(w, state, rules) and m.to_space != SPACE_MAIN:
                 errors.append(f"window {m.window_id}: hub terminal must stay on main")
         if d.outcome == "fixed" and m.to_space != d.target:
             errors.append(f"window {m.window_id}: fixed target {d.target} but move targets {m.to_space}")
