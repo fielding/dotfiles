@@ -1422,8 +1422,47 @@ class Helpers(unittest.TestCase):
     def test_state_round_trips_through_json(self):
         st = desktop([win(1, "Ghostty", "~/etc", 1)], labels={2: "ripguard"}, sessions=two_agent_sessions(),
                      ports=[yo.ListeningPort(5173, 1, "node", f"{HOME}/src/hack/ripguard")], herdr=["etc"])
+        st.rex_sessions = ["fite"]
         again = yo.DesktopState.from_dict(json.loads(json.dumps(st.to_dict())))
         self.assertEqual(again.to_dict(), st.to_dict())
+
+    def test_rex_state_reads_panes_and_session_labels(self):
+        dump = {
+            "sessions": [{"label": "fite", "session_id": "session:1"}, {"label": "box", "session_id": "session:2"}],
+            "panes": [
+                {"session": "fite", "block_id": "block:a", "title": "✳ Fix",
+                 "foreground": {"name": "2.1.332", "argv0": f"{HOME}/.local/bin/claude",
+                                "invoked_path": f"{HOME}/.local/bin/claude", "cwd": f"{HOME}/src/hack/fite"}},
+                {"session": "box", "block_id": "block:b", "title": "box",
+                 "foreground": {"name": "ssh", "invoked_path": "/usr/bin/ssh", "cwd": HOME}},
+                {"session": "box", "block_id": "block:c"},
+            ],
+        }
+        with tempfile.NamedTemporaryFile(suffix=".lua") as script, \
+                mock.patch.object(yo, "REX_STATE_SCRIPT", script.name), \
+                mock.patch.object(yo, "rex_cli", return_value="/fake/rex"), \
+                mock.patch.object(yo, "run_out", return_value=json.dumps(dump)) as run_out:
+            labels, sessions = yo.rex_state(RULES)
+        self.assertEqual(run_out.call_args.args[0], ["/fake/rex", "--autostart=false", "do", script.name])
+        self.assertEqual(labels, ["fite", "box"])
+        by_id = {s.id: s for s in sessions}
+        claude = by_id["rex:block:a"]
+        self.assertEqual((claude.agent, claude.cwd, claude.workspace, claude.source),
+                         ("claude", f"{HOME}/src/hack/fite", "fite", "rex"))
+        self.assertTrue(by_id["rex:block:b"].remote)
+        self.assertIsNone(by_id["rex:block:b"].agent)
+        self.assertEqual((by_id["rex:block:c"].command, by_id["rex:block:c"].cwd), ("", None))
+
+    def test_rex_state_is_empty_without_rex(self):
+        with mock.patch.object(yo, "rex_cli", return_value=None):
+            self.assertEqual(yo.rex_state(RULES), ([], []))
+
+    def test_open_rex_session_makes_its_project_live(self):
+        registry, resolver = context(folio())
+        st = desktop([])
+        st.rex_sessions = ["ripguard"]
+        live = yo.live_projects(st, {}, resolver, registry)
+        self.assertEqual(live.get("fielding/ripguard"), ["rex session ripguard"])
 
 
 # ── Replay of a real desktop snapshot ─────────────────────────────────────────

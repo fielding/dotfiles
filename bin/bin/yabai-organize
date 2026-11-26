@@ -248,16 +248,16 @@ class Space:
 
 @dataclass
 class Session:
-    """One live terminal: a Ghostty surface (keyed by tty) or a herdr pane."""
+    """One live terminal: a Ghostty surface (keyed by tty), a herdr pane, or a Rex pane."""
     id: str
     cwd: str | None
     command: str
-    source: str                 # "ghostty" | "herdr"
+    source: str                 # "ghostty" | "herdr" | "rex"
     title: str = ""
     agent: str | None = None
     is_hub: bool = False        # runs the herdr/tmux client: hosts many projects, is not one
     remote: bool = False        # ssh/mosh: the local cwd says nothing about the work
-    workspace: str = ""         # herdr workspace label
+    workspace: str = ""         # herdr workspace or Rex session label
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -290,6 +290,7 @@ class DesktopState:
     herdr_workspaces: list[str] = field(default_factory=list)
     repo_dirs: list[str] = field(default_factory=list)
     tabs: dict[int, list[Tab]] = field(default_factory=dict)      # browser window id → its tabs, when readable
+    rex_sessions: list[str] = field(default_factory=list)
 
     def label_of(self, index: int) -> str:
         for s in self.spaces:
@@ -311,6 +312,7 @@ class DesktopState:
             "ports": [p.__dict__ for p in self.ports],
             "hostnames": self.hostnames,
             "herdr_workspaces": self.herdr_workspaces,
+            "rex_sessions": self.rex_sessions,
             "repo_dirs": self.repo_dirs,
             "tabs": {str(wid): [t.__dict__ for t in tabs] for wid, tabs in self.tabs.items()},
         }
@@ -323,7 +325,8 @@ class DesktopState:
         ports = [ListeningPort(**p) for p in d.get("ports", [])]
         tabs = {int(wid): [Tab(**t) for t in items] for wid, items in (d.get("tabs") or {}).items()}
         return cls(windows, spaces, sessions, ports, list(d.get("hostnames", [])),
-                   list(d.get("herdr_workspaces", [])), list(d.get("repo_dirs", [])), tabs)
+                   list(d.get("herdr_workspaces", [])), list(d.get("repo_dirs", [])), tabs,
+                   list(d.get("rex_sessions", [])))
 
 
 # ── Gathering (live desktop) ──────────────────────────────────────────────────
@@ -442,6 +445,41 @@ def herdr_state() -> tuple[list[str], list[Session]]:
             agent=agent, workspace=labels.get(str(pane.get("workspace_id")), ""),
         ))
     return [label for label in labels.values() if label], sessions
+
+
+REX_STATE_SCRIPT = f"{HOME}/.config/rex/state.lua"
+
+
+def rex_cli() -> str | None:
+    bin_dir = os.environ.get("REX_BIN_DIR") or (
+        f"{HOME}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS")
+    path = os.path.join(bin_dir, "rex")
+    return path if os.access(path, os.X_OK) else which("rex")
+
+
+def rex_state(rules: dict[str, Any]) -> tuple[list[str], list[Session]]:
+    """(session labels, one Session per terminal pane). Empty when Rex is not installed or not running."""
+    rex = rex_cli()
+    if rex is None or not os.path.exists(REX_STATE_SCRIPT):
+        return [], []
+    try:
+        state = json.loads(run_out([rex, "--autostart=false", "do", REX_STATE_SCRIPT], timeout=5) or "{}")
+    except ValueError:
+        return [], []
+    agents = set(rules["agent_commands"])
+    remotes = set(rules["remote_commands"])
+    sessions = []
+    for pane in state.get("panes") or []:
+        fg = pane.get("foreground") or {}
+        # Claude Code's process name is its version number; the path it was invoked by names it.
+        program = os.path.basename(str(fg.get("invoked_path") or fg.get("argv0") or fg.get("name") or ""))
+        sessions.append(Session(
+            id=f"rex:{pane.get('block_id')}", cwd=fg.get("cwd"), command=program, source="rex",
+            title=str(pane.get("title") or ""), agent=program if program in agents else None,
+            remote=program in remotes, workspace=str(pane.get("session") or ""),
+        ))
+    labels = [str(s.get("label") or "") for s in state.get("sessions") or []]
+    return [label for label in labels if label], sessions
 
 
 def listening_ports() -> list[ListeningPort]:
@@ -564,10 +602,12 @@ def gather_state(rules: dict[str, Any], watch: Stopwatch | None = None) -> Deskt
     host = socket.gethostname()
     hostnames = sorted({host, host.split(".")[0]})
     herdr_labels, herdr_sessions = watch.lap("gather.herdr", herdr_state)
-    sessions = watch.lap("gather.processes", lambda: ghostty_sessions(snapshot_processes(), rules)) + herdr_sessions
+    rex_labels, rex_sessions = watch.lap("gather.rex", lambda: rex_state(rules))
+    sessions = (watch.lap("gather.processes", lambda: ghostty_sessions(snapshot_processes(), rules))
+                + herdr_sessions + rex_sessions)
     return DesktopState(
         windows=windows, spaces=spaces, sessions=sessions, ports=watch.lap("gather.ports", listening_ports),
-        hostnames=hostnames, herdr_workspaces=herdr_labels,
+        hostnames=hostnames, herdr_workspaces=herdr_labels, rex_sessions=rex_labels,
         repo_dirs=watch.lap("gather.repos", lambda: find_repo_dirs(rules["source_roots"])),
         tabs=watch.lap("gather.tabs", lambda: chrome_tabs(windows)) if rules.get("read_browser_tabs", True) else {},
     )
@@ -1325,6 +1365,10 @@ def live_projects(state: DesktopState, decisions: dict[int, Decision], resolver:
         p = registry.unique_slug(label)
         if p:
             live.setdefault(p.reference, []).append(f"herdr workspace {label}")
+    for label in state.rex_sessions:
+        p = registry.unique_slug(label)
+        if p:
+            live.setdefault(p.reference, []).append(f"rex session {label}")
     for slot in PROJECT_SLOTS:
         label = state.label_of(slot)
         p = registry.unique_slug(label) if label and label not in DEFAULT_SLOT_LABELS.values() else None
