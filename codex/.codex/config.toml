@@ -5,7 +5,6 @@ model_reasoning_effort = "high"
 personality = "pragmatic"
 
 notify = ["/Users/fielding/etc/codex/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient", "turn-ended"]
-service_tier = "default"
 
 [sandbox_workspace_write]
 network_access = true
@@ -28,6 +27,7 @@ url = "https://mcp.figma.com/mcp"
 [mcp_servers.node_repl]
 args = []
 command = "/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node_repl"
+env_vars = ["BROWSER_USE_ACCESS_EXECUTOR_ID", "BROWSER_USE_ACCESS_PIPE_PATH", "BROWSER_USE_ACCESS_VERIFYING_IDENTITY"]
 startup_timeout_sec = 120
 
 [mcp_servers.node_repl.env]
@@ -36,14 +36,14 @@ NODE_REPL_NODE_MODULE_DIRS = "/Applications/ChatGPT.app/Contents/Resources/cua_n
 NODE_REPL_NODE_PATH = "/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node"
 NODE_REPL_TRUSTED_CODE_PATHS = "/Users/fielding/.codex:/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules"
 CODEX_HOME = "/Users/fielding/.codex"
-BROWSER_USE_AVAILABLE_BACKENDS = "chrome,iab"
+BROWSER_USE_AVAILABLE_BACKENDS = "chrome,iab,mcpapps"
 BROWSER_USE_TINYSKY_ENABLED = "1"
 NODE_REPL_INSTRUCTIONS_USE_CASE_BROWSER = "Control the in-app browser in conjunction with the Browser Plugin."
 NODE_REPL_INSTRUCTIONS_USE_CASE_CHROME = "Control the Chrome browser in conjunction with the Chrome Plugin. Prefer this method of controlling Chrome over alternatives (such as Computer Use) unless the user explicitly mentions an alternative."
 BROWSER_USE_CODEX_APP_BUILD_FLAVOR = "prod"
-BROWSER_USE_CODEX_APP_VERSION = "26.908.70816"
-NODE_REPL_TRUSTED_SERVICES = '{"browser":"/Users/fielding/.codex/plugins/cache/openai-bundled/browser/26.908.70816/scripts/browser-service.mjs"}'
-CODEX_CLI_PATH = "/Applications/ChatGPT.app/Contents/Resources/codex"
+BROWSER_USE_CODEX_APP_VERSION = "26.1111.21308"
+NODE_REPL_TRUSTED_SERVICES = '{"browser":"/Users/fielding/.codex/plugins/cache/openai-bundled/browser/26.1111.21308/scripts/browser-service.mjs"}'
+CODEX_CLI_PATH = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 
 [mcp_servers.cua_repl]
 command = "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"
@@ -101,5 +101,59 @@ trust_level = "trusted"
 [projects."/Users/fielding/Documents/Codex/2026-09-29/does-github-use-git-diff-range"]
 trust_level = "trusted"
 
+[projects."/Users/fielding/Documents/Codex/2026-09-30/i-fo"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/Documents/Codex/2026-09-30/jesse-11-48-am-mbj-https"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/Documents/Codex/2026-09-30/i-am"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/Documents/Codex/2026-09-30/https-llm-d-ai-docs-architecture"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/src/hack/Nwallet"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/Documents/Codex/2026-10-03/create-a-scheduled-task-called-weekday"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/etc"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/src/work/venice/outerface"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/src/hack/review-crew"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/src/hack/human-plus-plus"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/.review-crew/worktrees/veniceai/outerface"]
+trust_level = "trusted"
+
+[projects."/Users/fielding/.review-crew/worktrees/veniceai/inference-gateway-test-harness"]
+trust_level = "trusted"
+
 [tui]
 theme = "human-plus-plus"
+screen_reader_detection_done = true
+
+[tui.model_availability_nux]
+"gpt-6.1-sol" = 4
+
+[hooks.state]
+
+[hooks.state."/Users/fielding/.codex/hooks.json:session_start:0:0"]
+trusted_hash = "sha256:2035963d8116b7f9c8418a165ee1d22cc62fa076e6536be410a8534452869541"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:session_start:1:0"]
+trusted_hash = "sha256:93fbfa14717a31d18c62d1ba6141b6d7dd89551c24972ca793fadfd6f74baa7f"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:session_start:2:0"]
+trusted_hash = "sha256:42ad5843ba79bdd68be42269ac7b513889a767e052dda6c6c28079a53af982ee"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:session_start:3:0"]
+trusted_hash = "sha256:453248f5a080c2b90f037bb8d4d8bb91c59ddcc477d5143a9517072fa26cc644"
