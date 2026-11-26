@@ -100,3 +100,6 @@ trust_level = "trusted"
 
 [projects."/Users/fielding/Documents/Codex/2026-09-29/does-github-use-git-diff-range"]
 trust_level = "trusted"
+
+[tui]
+theme = "human-plus-plus"
