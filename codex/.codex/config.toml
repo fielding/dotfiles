@@ -11,6 +11,7 @@ service_tier = "default"
 network_access = true
 
 [features]
+hooks = true
 web_search_request = true
 
 [shell_environment_policy]
