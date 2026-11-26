@@ -144,7 +144,9 @@ if has('autocmd')
   augroup vimrcEx
     au!
     " trim trailing whitespace on save (plugin command; skipped in vanilla vim)
-    autocmd BufWritePre * if exists(':FixWhitespace') == 2 | FixWhitespace | endif
+    " execute is required: FixWhitespace isn't defined with -bar, so a bare
+    " call would swallow the trailing '| endif' as its argument (E488)
+    autocmd BufWritePre * if exists(':FixWhitespace') == 2 | execute 'FixWhitespace' | endif
     " restore cursor position
     autocmd BufReadPost *
       \ if line("'\"") > 1 && line("'\"") <= line("$") |
