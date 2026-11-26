@@ -1,7 +1,7 @@
-model = "gpt-6-astra"
+model = "gpt-6-luna"
 approval_policy = "never"
 sandbox_mode = "danger-full-access"
-model_reasoning_effort = "medium"
+model_reasoning_effort = "high"
 personality = "pragmatic"
 
 notify = ["/Users/fielding/etc/codex/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient", "turn-ended"]
