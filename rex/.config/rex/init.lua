@@ -21,3 +21,8 @@ rex.bind("ctrl+space>9", "client.tab.goto", { index = 9 })
 rex.bind("ctrl+space>s", "session.switch")
 rex.bind("ctrl+space>r", "session.rename")
 rex.bind("ctrl+space>w", "client.tab.rename")
+
+-- tmux defaults that muscle memory still reaches for.
+rex.bind("ctrl+space>z", "pane.zoom")
+rex.bind("ctrl+space>x", "pane.close")
+rex.bind("ctrl+space>[", "pane.copy_mode.enter")
