@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# rex-create-window — open a new Rex window, or launch/raise Rex.
+#
+# A new window needs a client action, which Rex.app only accepts from the CLI
+# with Settings > General > Remote Control on. Without it, raising Rex is the
+# best we can do.
+
+set -uo pipefail
+
+rex_bin="${REX_BIN_DIR:-$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS}/rex"
+
+if pgrep -xq Rex && [[ -x "$rex_bin" ]] && "$rex_bin" --timeout 3s do client.window.new >/dev/null 2>&1; then
+  exit 0
+fi
+open -a Rex
