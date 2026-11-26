@@ -23,6 +23,7 @@ is a stow package; running `stow <name>` symlinks its contents into `~`.
 | `homebrew`   | Brewfile — brew, cask, cargo, and npm package manifest             |
 | `karabiner`  | keyboard remapping                                                 |
 | `neovim`     | `~/.config/nvim` -> the `vim` package (neovim only reads XDG paths) |
+| `rex`        | Rex multiplexer: `init.lua` keys/actions, Lua helper scripts       |
 | `shell`      | shell-agnostic `.profile`, aliases, functions                      |
 | `sketchybar` | macOS status bar with mode indicator, calendar, battery, clock     |
 | `skhd`       | modal hotkey daemon (yabai control, tmux mode, …)                  |
@@ -86,7 +87,7 @@ brew install stow
 
 # Symlink the active set:
 stow bin borders ccstatusline claude codex fastfetch fonts ghostty git herdr homebrew \
-     karabiner neovim shell sketchybar skhd terminfo tmux vim yabai zed zsh
+     karabiner neovim rex shell sketchybar skhd terminfo tmux vim yabai zed zsh
 
 # Compile terminfo entries (italic support in tmux):
 tic ~/.terminfo/74/tmux.terminfo
