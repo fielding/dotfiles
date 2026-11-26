@@ -39,11 +39,11 @@ ctrl - 0 : skl default ctrl+0 space:10; ~/bin/yabai-space-focus 10
 # NAVIGATION
 # =====================================================
 # streamline window/pane movement keybinds for vim splits and windows
-# pass through to app if it's a terminal (vim/tmux handle hjkl internally)
-ctrl - h -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" ]]; then skl default ctrl+h focus:west; yabai -m window --focus west; fi
-ctrl - j -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" ]]; then skl default ctrl+j focus:south; yabai -m window --focus south; fi
-ctrl - k -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" ]]; then skl default ctrl+k focus:north; yabai -m window --focus north; fi
-ctrl - l -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" ]]; then skl default ctrl+l focus:east; yabai -m window --focus east; fi
+# pass through to app if it's a terminal (vim/tmux/Rex handle hjkl internally)
+ctrl - h -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" && "$app" != "Rex" ]]; then skl default ctrl+h focus:west; yabai -m window --focus west; fi
+ctrl - j -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" && "$app" != "Rex" ]]; then skl default ctrl+j focus:south; yabai -m window --focus south; fi
+ctrl - k -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" && "$app" != "Rex" ]]; then skl default ctrl+k focus:north; yabai -m window --focus north; fi
+ctrl - l -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$app" != "Ghostty" && "$app" != "Terminal" && "$app" != "iTerm2" && "$app" != "kitty" && "$app" != "Alacritty" && "$app" != "WezTerm" && "$app" != "Rex" ]]; then skl default ctrl+l focus:east; yabai -m window --focus east; fi
 
 # switching modes
 default                        < ctrl - f      ; switcher
