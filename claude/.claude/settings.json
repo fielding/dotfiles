@@ -141,6 +141,7 @@
     "mode": "hold"
   },
   "skipDangerousModePermissionPrompt": true,
+  "skipWorkflowUsageWarning": true,
   "theme": "custom:human-plus-plus",
   "editorMode": "vim",
   "remoteControlAtStartup": true,
