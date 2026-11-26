@@ -2,5 +2,6 @@
 // The Human++ theme is a copy of packages/zed-extension/themes/human-plus-plus.json
 // from ~/src/hack/human-plus-plus; rebuild there and re-copy to update.
 {
+  "cli_default_open_behavior": "existing_window",
   "theme": "Human++"
 }
