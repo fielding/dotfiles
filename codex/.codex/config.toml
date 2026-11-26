@@ -49,6 +49,9 @@ CODEX_CLI_PATH = "/Applications/ChatGPT.app/Contents/Resources/codex"
 command = "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"
 enabled = false
 
+[mcp_servers.roblox-studio]
+command = "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP"
+
 [desktop]
 followUpQueueMode = "steer"
 conversationDetailMode = "STEPS_PROSE"
