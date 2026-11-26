@@ -30,11 +30,11 @@
       "Bash(git stash push:*)",
       "Bash(git stash:*)"
     ],
-    "defaultMode": "auto",
     "deny": [
       "Read(**/.env)",
       "Read(**/.env.*)"
-    ]
+    ],
+    "defaultMode": "auto"
   },
   "model": "fable",
   "skillOverrides": {
@@ -106,26 +106,6 @@
             "type": "command",
             "command": "bash '/Users/fielding/.claude/hooks/herdr-agent-state.sh' session",
             "timeout": 10
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/fielding/src/hack/glean/.venv/bin/python3 /Users/fielding/src/hack/glean/hooks/claude_dailylog_hook.py"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/fielding/src/hack/glean/.venv/bin/python3 /Users/fielding/src/hack/glean/hooks/claude_dailylog_hook.py"
           }
         ]
       }
