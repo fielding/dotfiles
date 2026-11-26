@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""herdr-to-rex — recreate Herdr workspaces as Rex sessions.
+
+Each Herdr workspace becomes a Rex session, each tab a Rex tab, each pane a
+shell in the pane's directory. A pane that was running a Claude Code session
+gets `claude --resume <id>` typed at its prompt but not run: press Enter once
+the Herdr copy is stopped, so two processes never write the same conversation.
+
+Sessions are named the way the Rex sessionizer names them (rex-projects
+--label), or by the workspace's custom name. A workspace whose session name
+already exists in Rex is skipped, so running this again is safe.
+
+Usage:
+  herdr-to-rex [--dry-run] [--state FILE]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+HOME = os.path.expanduser("~")
+SHELL_FLAVOR = "com.superlogical.terminal.shell"
+RESUME_COMMANDS = {
+    "claude": "claude --resume {id}",
+    "codex": "codex resume {id}",
+}
+
+
+def rex_cli() -> str:
+    bin_dir = os.environ.get("REX_BIN_DIR") or (
+        f"{HOME}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS")
+    path = os.path.join(bin_dir, "rex")
+    if os.access(path, os.X_OK):
+        return path
+    found = shutil.which("rex")
+    if found is None:
+        sys.exit("herdr-to-rex: rex CLI not found (set REX_BIN_DIR)")
+    return found
+
+
+def rex_json(rex: str, *args: str, stdin: str | None = None) -> Any:
+    out = subprocess.run([rex, *args], input=stdin, capture_output=True, text=True, check=False)
+    if out.returncode != 0:
+        raise RuntimeError(f"rex {' '.join(args)}: {out.stderr.strip()}")
+    return json.loads(out.stdout or "null")
+
+
+def session_label(workspace: dict[str, Any]) -> str:
+    if workspace.get("custom_name"):
+        return str(workspace["custom_name"])
+    cwd = str(workspace.get("identity_cwd") or HOME)
+    out = subprocess.run([f"{HOME}/bin/rex-projects", "--label", cwd], capture_output=True, text=True, check=False)
+    return out.stdout.strip() or os.path.basename(cwd.rstrip("/")) or "home"
+
+
+def pane_block(pane: dict[str, Any], warnings: list[str]) -> dict[str, Any]:
+    cwd = str(pane.get("cwd") or HOME)
+    if not os.path.isdir(cwd):
+        warnings.append(f"{cwd} no longer exists; pane opens in ~")
+        cwd = HOME
+    options: dict[str, Any] = {"cwd": cwd}
+    agent = pane.get("agent_session") or {}
+    if agent:
+        template = RESUME_COMMANDS.get(str(agent.get("agent")))
+        if template and agent.get("kind") == "id" and agent.get("value"):
+            options["initial_input"] = template.format(id=agent["value"])
+        else:
+            warnings.append(f"don't know how to resume {agent.get('agent')} in {cwd}; pane gets a plain shell")
+    return {"block": {"flavor": SHELL_FLAVOR, "options": options}}
+
+
+def tab_window(tab: dict[str, Any], warnings: list[str]) -> dict[str, Any] | None:
+    layout = tab.get("layout") or {}
+    if set(layout) != {"Pane"}:
+        warnings.append(f"tab {tab.get('custom_name') or '?'} has a split layout this importer doesn't know; skipped")
+        return None
+    pane = (tab.get("panes") or {}).get(str(layout["Pane"]))
+    if pane is None:
+        warnings.append(f"tab {tab.get('custom_name') or '?'} references a missing pane; skipped")
+        return None
+    window: dict[str, Any] = {"layout": pane_block(pane, warnings)}
+    agent = (pane.get("agent_session") or {}).get("agent")
+    label = tab.get("custom_name") or agent or os.path.basename(str(pane.get("cwd") or "").rstrip("/")) or "shell"
+    window["window_label"] = str(label)
+    return window
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Recreate Herdr workspaces as Rex sessions.")
+    parser.add_argument("--dry-run", action="store_true", help="print what would be created, create nothing")
+    parser.add_argument("--state", default=f"{HOME}/.config/herdr/session.json", help="Herdr session file to read")
+    args = parser.parse_args()
+
+    with open(args.state, encoding="utf-8") as fh:
+        herdr = json.load(fh)
+
+    rex = rex_cli()
+    existing = {s.get("label") for s in (rex_json(rex, "ls", "--json") or {}).get("sessions") or []}
+    created = skipped = 0
+    taken: set[str] = set()
+
+    for workspace in herdr.get("workspaces") or []:
+        label = session_label(workspace)
+        if label in existing:
+            print(f"skip   {label}: a Rex session with this name exists")
+            skipped += 1
+            continue
+        base, n = label, 2
+        while label in taken:
+            label, n = f"{base}-{n}", n + 1
+        taken.add(label)
+
+        warnings: list[str] = []
+        windows = [w for w in (tab_window(t, warnings) for t in workspace.get("tabs") or []) if w]
+        if not windows:
+            print(f"skip   {label}: no tabs could be imported")
+            skipped += 1
+            continue
+        # Rex makes the last initial window active; Herdr remembers which tab was.
+        active = int(workspace.get("active_tab") or 0)
+        if 0 <= active < len(windows):
+            windows.append(windows.pop(active))
+
+        resumes = sum(1 for w in windows if "initial_input" in w["layout"]["block"]["options"])
+        summary = f"{label}: {len(windows)} tab(s), {resumes} agent(s) ready to resume"
+        if args.dry_run:
+            print(f"would  {summary}")
+        else:
+            rex_json(rex, "api", "call", "session.create", "-",
+                     stdin=json.dumps({"label": label, "initial_windows": windows}))
+            print(f"create {summary}")
+            created += 1
+        for w in warnings:
+            print(f"       ! {w}")
+
+    verb = "would create" if args.dry_run else "created"
+    print(f"\n{verb} {created if not args.dry_run else len(taken)} session(s), skipped {skipped}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
