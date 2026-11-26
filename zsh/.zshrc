@@ -90,11 +90,6 @@ zle -N down-line-or-beginning-search
 bindkey -M vicmd 'k' up-line-or-beginning-search
 bindkey -M vicmd 'j' down-line-or-beginning-search
 
-bindkey -r "^H"
-bindkey -r "^J"
-bindkey -r "^K"
-bindkey -r "^L"
-
 autoload -Uz promptinit
 promptinit
 
