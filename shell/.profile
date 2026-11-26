@@ -67,6 +67,8 @@ export FZF_DEFAULT_COMMAND FZF_DEFAULT_OPTS
 # PATH
 PATH="$HOME/bin:$BREW_PATH/bin:$BREW_PATH/opt/coreutils/libexec/gnubin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
 [ -n "${ANDROID_HOME:-}" ] && PATH="$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools"
+# Rex exports REX_BIN_DIR into shells it spawns; the reset above would otherwise drop its CLI.
+[ -n "${REX_BIN_DIR:-}" ] && PATH="$PATH:$REX_BIN_DIR"
 export PATH
 
 # OpenAI key for codex / non-Claude tools
