@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-sessions — spin up a tmux session with multiple Claude Code panes
+# claude-sessions — open multiple Claude Code panes (a Rex tab inside Rex, else a tmux session)
 #
 # Usage:
 #   claude-sessions [dirs...]         each dir gets its own pane
@@ -44,10 +44,17 @@ SESSION="${SESSION//:/-}"
 
 # resolve all dirs to absolute paths and derive per-pane labels
 PANE_LABELS=()
+ABS_DIRS=()
 for d in "${DIRS[@]}"; do
   abs="$(cd "$d" 2>/dev/null && pwd)" || abs="$d"
+  ABS_DIRS+=("$abs")
   PANE_LABELS+=("$(basename "$abs")")
 done
+
+# inside Rex, the claude_sessions action in ~/.config/rex/init.lua builds the tab
+if [ -n "$REX_BLOCK" ] && command -v rex >/dev/null 2>&1; then
+  exec rex do claude_sessions --args "$(printf '%s\n' "${ABS_DIRS[@]}" | jq -Rn '{dirs: [inputs]}')"
+fi
 
 # if already inside tmux, build panes in a new window
 if [ "$TMUX" ]; then
