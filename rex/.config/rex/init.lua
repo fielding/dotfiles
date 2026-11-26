@@ -3,6 +3,10 @@
 local HOME = os.getenv("HOME") or error("HOME is not set", 0)
 local SHELL = "com.superlogical.terminal.shell"
 
+local function basename(path)
+  return (path:gsub("/+$", ""):match("([^/]+)$")) or path
+end
+
 -- ── Prefix keys (from ~/.tmux.conf) ──────────────────────────────────────────
 
 rex.bind("ctrl+space>ctrl+space", "pane.send_key", { key = "ctrl+space" })
@@ -136,3 +140,58 @@ rex.action{
   end,
 }
 rex.bind("ctrl+space>f", "project_session")
+
+-- ── Claude panes (replaces claude-sessions, prefix C) ────────────────────────
+
+local function focused_cwd(ctx)
+  if ctx.session_id == nil or ctx.block_id == nil then return nil end
+  local proc = rex.call("block.method", {
+    session_id = ctx.session_id, block_id = ctx.block_id, method = "process",
+  })
+  return proc and ((proc.foreground or {}).cwd or (proc.child or {}).cwd)
+end
+
+-- Splits the panes in half recursively, alternating direction, like tmux's tiled layout.
+local function tile(leaves, first, last, side_by_side)
+  if first == last then return leaves[first] end
+  local mid = math.floor((first + last) / 2)
+  local split = side_by_side and rex.layout.horizontal or rex.layout.vertical
+  return split((mid - first + 1) / (last - first + 1),
+    tile(leaves, first, mid, not side_by_side),
+    tile(leaves, mid + 1, last, not side_by_side))
+end
+
+rex.action{
+  name = "claude_sessions",
+  title = "Open Claude Panes…",
+  description = "Open a tab of Claude Code panes, one per directory, or count panes in the focused pane's directory.",
+  keywords = "claude agents panes",
+  args = { count = "integer?", dirs = "array?" },
+  run = function(ctx, args)
+    local dirs = args.dirs
+    if dirs == nil or #dirs == 0 then
+      local cwd = focused_cwd(ctx) or HOME
+      dirs = {}
+      for _ = 1, math.max(1, math.min(args.count or 3, 8)) do table.insert(dirs, cwd) end
+    end
+
+    local leaves = {}
+    for i, dir in ipairs(dirs) do
+      leaves[i] = rex.layout.block{
+        flavor = SHELL,
+        label = basename(dir),
+        -- Typed into a shell rather than run as the pane's program, so the
+        -- shell survives Claude exiting and it can be started again.
+        options = { cwd = dir, initial_input = "claude\r" },
+      }
+    end
+
+    local window, err = rex.session.new_window{
+      window_label = "claude",
+      layout = tile(leaves, 1, #leaves, true),
+    }
+    if window == nil then error(err, 0) end
+    return { window_id = window.window_id }
+  end,
+}
+rex.bind("ctrl+space>shift+c", "claude_sessions")
