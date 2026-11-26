@@ -32,7 +32,9 @@
     ],
     "deny": [
       "Read(**/.env)",
-      "Read(**/.env.*)"
+      "Read(**/.env.*)",
+      "mcp__house-engine__engine_connect",
+      "mcp__house-engine__engine_live"
     ],
     "defaultMode": "auto"
   },
