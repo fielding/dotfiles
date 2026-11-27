@@ -94,7 +94,7 @@ case "$MODE" in
     CHIPS=("^F|switch|$COLOR_CYAN" "^M|meet|$COLOR_ORANGE" "^hjkl|focus|$COLOR_PINK" "⌘⇧↩|term|$COLOR_PINK")
     ;;
   switcher)
-    CHIPS=("m|move|$COLOR_BLUE" "l|layout|$COLOR_PURPLE" "s|size|$COLOR_AMBER" "g|meet|$COLOR_ORANGE" "o|tidy|$COLOR_CYAN" "↩|term|$COLOR_CYAN" "⇧0-9|send|$COLOR_CYAN")
+    CHIPS=("m|move|$COLOR_BLUE" "l|layout|$COLOR_PURPLE" "s|size|$COLOR_AMBER" "t|rex|$COLOR_HUMAN" "g|meet|$COLOR_ORANGE" "o|tidy|$COLOR_CYAN" "↩|term|$COLOR_CYAN" "⇧0-9|send|$COLOR_CYAN")
     ;;
   swap)
     CHIPS=("hjkl|swap|$COLOR_BLUE" "⇧hjkl|warp|$COLOR_BLUE" "y|flip-y|$COLOR_BLUE" "x|flip-x|$COLOR_BLUE" "s|stack|$COLOR_BLUE")
