@@ -195,3 +195,50 @@ rex.action{
   end,
 }
 rex.bind("ctrl+space>shift+c", "claude_sessions")
+
+-- ── Nav mode (replaces skhd's herdr mode) ────────────────────────────────────
+-- skhd's switcher t enters it from any app (via ~/bin/rex-nav); prefix t enters
+-- it from inside Rex. Browsing keys keep the mode; acting keys leave it.
+
+rex.mode("nav", { exclusive = true })
+rex.bind("ctrl+space>t", "client.mode.enter", { name = "nav" })
+
+rex.bind("nav/h", "client.tab.previous")
+rex.bind("nav/l", "client.tab.next")
+rex.bind("nav/n", "session.next")
+rex.bind("nav/p", "session.previous")
+rex.bind("nav/space", "client.navigate.back")
+for i = 1, 9 do
+  rex.bind("nav/" .. i, "client.tab.goto", { index = i })
+end
+
+-- A mode binding runs one action, so leaving the mode and acting is one action.
+rex.action{
+  name = "nav_then",
+  title = "Leave Nav Mode and Run",
+  description = "Leave nav mode, then run a client action or one of this file's actions.",
+  args = { action = "string", args = "object?" },
+  run = function(ctx, args)
+    rex.client.queue("client.mode.exit")
+    if args.action:find(".", 1, true) then
+      rex.client.queue(args.action, args.args)
+      return
+    end
+    local result, err = rex.invoke(args.action, args.args)
+    if err ~= nil then error(err, 0) end
+    return result
+  end,
+}
+
+local function nav_then(key, action, action_args)
+  rex.bind("nav/" .. key, "nav_then", { action = action, args = action_args })
+end
+nav_then("f", "project_session")
+nav_then("s", "session.new")
+nav_then("r", "session.rename")
+nav_then("x", "session.close")
+nav_then("c", "client.tab.new")
+nav_then("d", "client.tab.close")
+nav_then("w", "client.tab.rename")
+nav_then("enter", "pane.split", { direction = "down" })
+nav_then("\\", "pane.split", { direction = "right" })
