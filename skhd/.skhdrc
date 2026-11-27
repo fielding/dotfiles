@@ -8,7 +8,6 @@
 :: tree @ : borders active_color=0xfff2a633; sketchybar --trigger mode_change MODE=tree
 :: layout @ : borders active_color=0xff9871fe; sketchybar --trigger mode_change MODE=layout
 :: meet @ : borders active_color=0xfff26c33; sketchybar --trigger mode_change MODE=meet
-:: herdr @ : ~/bin/yabai-focus-terminal; borders active_color=0xffbbff00; sketchybar --trigger mode_change MODE=herdr
 
 
 # =====================================================
@@ -47,8 +46,8 @@ ctrl - l -> : app=$(yabai -m query --windows --window | jq -r '.app'); if [[ "$a
 
 # switching modes
 default                        < ctrl - f      ; switcher
-switcher, swap, layout, tree, herdr < ctrl - f      ; default
-switcher, swap, layout, tree, herdr < escape        ; default
+switcher, swap, layout, tree < ctrl - f      ; default
+switcher, swap, layout, tree < escape        ; default
 
 # meet mode - ctrl+m to enter/exit
 default                              < ctrl - m      ; meet
@@ -63,7 +62,6 @@ switcher < m ; swap      # m = Move
 switcher < l ; layout    # l = Layout
 switcher < s ; tree      # s = Size
 switcher < g ; meet      # g = Google Meet
-switcher < t ; herdr     # t = Terminal (herdr)
 
 ## organize windows (Folio registry + Jev for ambiguous windows; see yabai-organize --help)
 switcher < o : skl switcher o organize; ~/bin/yabai-organize & \
@@ -109,43 +107,6 @@ switcher < cmd - z : skl switcher cmd+z send-mon:prev; yabai -m window --display
 switcher < cmd - c : skl switcher cmd+c send-mon:next; yabai -m window --display next; yabai -m display --focus next
 switcher < cmd - 1 : skl switcher cmd+1 send-mon:1; yabai -m window --display 1; yabai -m display --focus 1
 switcher < cmd - 2 : skl switcher cmd+2 send-mon:2; yabai -m window --display 2; yabai -m display --focus 2
-
-# herdr mode — control herdr from skhd (socket API via ~/bin/herdr-ctl)
-# note: skhd runs outside herdr; pickers run in a temp pane (herdr-ctl picker)
-# and rename/new prompts use an osascript dialog
-
-## workspace management
-herdr < f : skl herdr f ws:pick; skhd -k 'escape'; ~/bin/herdr-ctl picker ~/bin/herdr-sessionizer
-herdr < j : skl herdr j ws:pick; skhd -k 'escape'; ~/bin/herdr-ctl picker ~/src/hack/firstmate/bin/fm-inbox-capture-popup.sh
-herdr < space : skl herdr space ws:last; ~/bin/herdr-ctl ws-focus last
-herdr < r : skl herdr r ws:rename; skhd -k 'escape'; ~/bin/herdr-ctl rename workspace
-herdr < s : skl herdr s ws:new; skhd -k 'escape'; ~/bin/herdr-ctl ws-new
-herdr < x : skl herdr x ws:kill; ~/bin/herdr-ctl ws-close
-herdr < shift - x : skl herdr shift+x ws:pick-kill; skhd -k 'escape'; ~/bin/herdr-ctl picker ~/bin/herdr-workspace-kill
-
-## tab navigation — stays in herdr mode so you can browse
-herdr < 1 : skl herdr 1 tab:1; ~/bin/herdr-ctl tab-focus 1
-herdr < 2 : skl herdr 2 tab:2; ~/bin/herdr-ctl tab-focus 2
-herdr < 3 : skl herdr 3 tab:3; ~/bin/herdr-ctl tab-focus 3
-herdr < 4 : skl herdr 4 tab:4; ~/bin/herdr-ctl tab-focus 4
-herdr < 5 : skl herdr 5 tab:5; ~/bin/herdr-ctl tab-focus 5
-herdr < 6 : skl herdr 6 tab:6; ~/bin/herdr-ctl tab-focus 6
-herdr < 7 : skl herdr 7 tab:7; ~/bin/herdr-ctl tab-focus 7
-herdr < 8 : skl herdr 8 tab:8; ~/bin/herdr-ctl tab-focus 8
-herdr < 9 : skl herdr 9 tab:9; ~/bin/herdr-ctl tab-focus 9
-herdr < h : skl herdr h tab:prev; ~/bin/herdr-ctl tab-focus prev
-herdr < l : skl herdr l tab:next; ~/bin/herdr-ctl tab-focus next
-herdr < n : skl herdr n ws:next; ~/bin/herdr-ctl ws-focus next
-herdr < p : skl herdr p ws:prev; ~/bin/herdr-ctl ws-focus prev
-
-## tab actions — exit herdr mode after
-herdr < c : skl herdr c tab:new; ~/bin/herdr-ctl tab-new
-herdr < d : skl herdr d tab:kill; ~/bin/herdr-ctl tab-close
-herdr < w : skl herdr w tab:rename; skhd -k 'escape'; ~/bin/herdr-ctl rename tab
-
-## pane splitting
-herdr < return : skl herdr return split:down; ~/bin/herdr-ctl split down
-herdr < 0x2A : skl herdr \\ split:right; ~/bin/herdr-ctl split right
 
 # swap mode
 ## swap window positions
