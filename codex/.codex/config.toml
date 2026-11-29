@@ -137,6 +137,9 @@ trust_level = "trusted"
 [projects."/Users/fielding/.review-crew/worktrees/veniceai/inference-gateway-test-harness"]
 trust_level = "trusted"
 
+[projects."/Users/fielding/.review-crew/worktrees/veniceai/middleface"]
+trust_level = "trusted"
+
 [tui]
 theme = "human-plus-plus"
 screen_reader_detection_done = true
@@ -157,3 +160,18 @@ trusted_hash = "sha256:42ad5843ba79bdd68be42269ac7b513889a767e052dda6c6c28079a53
 
 [hooks.state."/Users/fielding/.codex/hooks.json:session_start:3:0"]
 trusted_hash = "sha256:453248f5a080c2b90f037bb8d4d8bb91c59ddcc477d5143a9517072fa26cc644"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:permission_request:0:0"]
+trusted_hash = "sha256:fcec2a18f441c5694bc9469cf13d7014e823c57ab420e02d63a8bf7ebdfcc72b"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:session_start:4:0"]
+trusted_hash = "sha256:32c80cd33fbfcfc4ae4f2feca77149fe3334b1113c6598676f753fd942500de2"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:session_start:5:0"]
+trusted_hash = "sha256:949317e59d8c6275facf9417b49e49705f3a5045eeb54b51c2fc4c837bbbfae2"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:user_prompt_submit:0:0"]
+trusted_hash = "sha256:78297874884298bf02ef5d48433f2bb34166de580ee027e9e85d564cdf23fe63"
+
+[hooks.state."/Users/fielding/.codex/hooks.json:stop:0:0"]
+trusted_hash = "sha256:a0550731637177c048527d803117304a1b3d0f9e4f2580a9fba31d53bfe4cb8f"
