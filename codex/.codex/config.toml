@@ -175,3 +175,6 @@ trusted_hash = "sha256:78297874884298bf02ef5d48433f2bb34166de580ee027e9e85d564cd
 
 [hooks.state."/Users/fielding/.codex/hooks.json:stop:0:0"]
 trusted_hash = "sha256:a0550731637177c048527d803117304a1b3d0f9e4f2580a9fba31d53bfe4cb8f"
+
+[tui.keymap.chat]
+interrupt_turn = []
