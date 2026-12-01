@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# rex-front — bring Rex forward and put it in its nav mode (see init.lua).
+# rex-front — bring Rex forward and run a Rex action in it.
 #
-# skhd's switcher t runs this. Entering a mode is a client action, which
-# Rex.app only accepts from the CLI with Settings > General > Remote Control
-# on; without it, Rex is still raised and prefix t enters the mode.
+#   rex-front client.mode.enter name=nav    # skhd switcher t
+#   rex-front pane.new_floating             # skhd switcher enter
+#
+# Rex.app only accepts actions from the CLI with Settings > General > Remote
+# Control on; without it, Rex is still raised.
 
 set -uo pipefail
 
@@ -18,4 +20,4 @@ else
   open -a Rex
 fi
 
-[[ -x "$rex_bin" ]] && "$rex_bin" --timeout 3s do client.mode.enter name=nav >/dev/null
+(( $# )) && [[ -x "$rex_bin" ]] && "$rex_bin" --timeout 3s do "$@" >/dev/null

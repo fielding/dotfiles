@@ -62,7 +62,7 @@ switcher < m ; swap      # m = Move
 switcher < l ; layout    # l = Layout
 switcher < s ; tree      # s = Size
 switcher < g ; meet      # g = Google Meet
-switcher < t : skl switcher t rex:nav; skhd -k 'escape'; ~/bin/rex-front   # t = Terminal (Rex's nav mode)
+switcher < t : skl switcher t rex:nav; skhd -k 'escape'; ~/bin/rex-front client.mode.enter name=nav   # t = Terminal (Rex's nav mode)
 
 ## organize windows (Folio registry + Jev for ambiguous windows; see yabai-organize --help)
 switcher < o : skl switcher o organize; ~/bin/yabai-organize & \
