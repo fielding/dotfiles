@@ -69,7 +69,7 @@ switcher < o : skl switcher o organize; ~/bin/yabai-organize & \
     sketchybar --trigger keybind_flash ACTION="organize"; skhd -k 'escape'
 
 ## launch terminal
-switcher < return : skl switcher return term; ~/bin/rex-create-window; skhd -k 'escape'
+switcher < return : skl switcher return float; skhd -k 'escape'; ~/bin/rex-front pane.new_floating
 
 ## move window to desktop and follow
 switcher < cmd + shift - 1 : skl switcher cmd+shift+1 move+follow:1; yabai -m window --space 1; yabai -m space --focus 1
