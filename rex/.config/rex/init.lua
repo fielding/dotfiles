@@ -197,7 +197,7 @@ rex.action{
 rex.bind("ctrl+space>shift+c", "claude_sessions")
 
 -- ── Nav mode (replaces skhd's herdr mode) ────────────────────────────────────
--- skhd's switcher t enters it from any app (via ~/bin/rex-nav); prefix t enters
+-- skhd's switcher t enters it from any app (via ~/bin/rex-front); prefix t enters
 -- it from inside Rex. Browsing keys keep the mode; acting keys leave it.
 
 rex.mode("nav", { exclusive = true })
