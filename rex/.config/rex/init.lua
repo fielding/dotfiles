@@ -33,6 +33,8 @@ rex.bind("ctrl+space>w", "client.tab.rename")
 rex.bind("ctrl+space>z", "pane.zoom")
 rex.bind("ctrl+space>x", "pane.close")
 rex.bind("ctrl+space>[", "pane.copy_mode.enter")
+-- Like tmux display-popup: a scratch shell over the current tab.
+rex.bind("ctrl+space>p", "pane.new_floating")
 
 -- ── Panes (what tmux-pain-control provided) ──────────────────────────────────
 
