@@ -223,6 +223,14 @@ for i = 1, 9 do
   rex.bind("nav/" .. i, "client.tab.goto", { index = i })
 end
 
+-- Entered from nav, so escape drops back to nav rather than out of both.
+rex.mode("resize", { exclusive = true })
+rex.bind("nav/s", "client.mode.enter", { name = "resize" })
+for key, direction in pairs(directions) do
+  rex.bind("resize/" .. key, "pane.resize", { direction = direction })
+end
+rex.bind("resize/e", "pane.balance")
+
 -- A mode binding runs one action, so leaving the mode and acting is one action.
 rex.action{
   name = "nav_then",
