@@ -201,12 +201,21 @@ rex.bind("ctrl+space>shift+c", "claude_sessions")
 -- ── Nav mode (replaces skhd's herdr mode) ────────────────────────────────────
 -- skhd's switcher t enters it from any app (via ~/bin/rex-front); prefix t enters
 -- it from inside Rex. Browsing keys keep the mode; acting keys leave it.
+-- Pane keys mirror the skhd modes one level down: hjkl point, shift+hjkl move
+-- (swap's warp), s sizes (switcher s), w floats (tree w), e balances.
 
 rex.mode("nav", { exclusive = true })
 rex.bind("ctrl+space>t", "client.mode.enter", { name = "nav" })
 
-rex.bind("nav/h", "client.tab.previous")
-rex.bind("nav/l", "client.tab.next")
+for key, direction in pairs(directions) do
+  rex.bind("nav/" .. key, "pane.focus", { direction = direction })
+  rex.bind("nav/shift+" .. key, "pane.move", { direction = direction })
+end
+rex.bind("nav/z", "pane.zoom")
+rex.bind("nav/w", "pane.float")
+rex.bind("nav/x", "pane.close")
+rex.bind("nav/[", "client.tab.previous")
+rex.bind("nav/]", "client.tab.next")
 rex.bind("nav/n", "session.next")
 rex.bind("nav/p", "session.previous")
 rex.bind("nav/space", "client.navigate.back")
