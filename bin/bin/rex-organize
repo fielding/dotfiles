@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""rex-organize — order Rex's sidebar by what needs you.
+
+Sessions are sorted into tiers, top to bottom:
+
+  attention  an agent is waiting on you, failed, or finished with a result you haven't read
+  working    an agent is busy
+  idle       touched in the last few days, grouped by Folio domain
+  stale      nothing for longer than that, or the Folio project is completed or paused
+
+Tiers worth looking at stay expanded; the rest are collapsed. Pinned sessions stay on
+top as they are. Generic tab labels ("Window 89f6ba4b", "claude") become the pane's
+title. Anything that could lose state (closing, merging) is only ever suggested.
+
+Projects come from Folio through yabai-organize's resolver, so both tools agree on
+which project a directory belongs to.
+
+Usage:
+  rex-organize [--apply] [--json] [-v] [--state FILE] [--dump-state FILE]
+
+Config: ~/.config/rex/organize.json overrides DEFAULT_CONFIG key by key.
+Runs are logged to ~/.local/state/rex-organize/runs.jsonl.
+Collapsing needs Rex's Settings > General > Remote Control; without it the rest still applies.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import datetime as dt
+import glob
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+HOME = os.path.expanduser("~")
+CONFIG_PATH = os.path.join(HOME, ".config/rex/organize.json")
+LOG_PATH = os.path.join(HOME, ".local/state/rex-organize/runs.jsonl")
+STATE_SCRIPT = os.path.join(HOME, ".config/rex/state.lua")
+YABAI_ORGANIZE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "yabai-organize")
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    # Idle sessions group by domain in this order; unknown domains follow, then unresolved ones.
+    "domain_order": ["venice", "housebets", "selv", "nesa", "ada", "fielding"],
+    "stale_days": 3,
+    # A stale session with no activity for this long is suggested for closing.
+    "close_days": 7,
+    "expand_tiers": ["attention", "working"],
+    # Session labels kept at the top, in this order, and never collapsed.
+    "pinned": [],
+    "attention_states": ["waiting", "blocked", "needs_input", "error", "failed", "done"],
+    "working_states": ["working", "busy"],
+    "parked_statuses": ["completed", "paused", "abandoned", "archived"],
+    "label_tabs": True,
+    "generic_tab_label": r"^(Window [0-9a-f]{8}|shell|zsh|bash|claude|codex)$",
+    "tab_label_max": 40,
+    # Folio misses some checkouts (no origin remote, never routed). A directory under one of these
+    # still tells the domain: {domain} matches any Folio domain, a plain value names one.
+    "domain_paths": {"~/src/work/{domain}": "{domain}", "~/notes/Domains/{domain}": "{domain}",
+                     "~/src/hack": "fielding"},
+    "shells": ["zsh", "bash", "sh", "fish", "login", "-zsh", "-bash"],
+}
+
+TIERS = ("pinned", "attention", "working", "idle", "stale")
+
+
+def load_config(path: str = CONFIG_PATH) -> dict[str, Any]:
+    config = json.loads(json.dumps(DEFAULT_CONFIG))
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            config.update(json.load(fh))
+    return config
+
+
+def parse_time(value: str | None) -> dt.datetime | None:
+    if not value:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+# ── Plan (pure) ───────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Owner:
+    """What Folio says a directory belongs to."""
+    project: str | None = None      # e.g. "venice/outerface"
+    domain: str | None = None       # e.g. "venice"
+    status: str | None = None       # the project's Folio status
+
+
+@dataclass
+class SessionView:
+    session_id: str
+    label: str
+    tier: str = "idle"
+    owner: Owner = field(default_factory=Owner)
+    last_activity: dt.datetime | None = None
+    states: list[str] = field(default_factory=list)
+    cwds: list[str] = field(default_factory=list)
+    agents: int = 0
+    running: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"session_id": self.session_id, "label": self.label, "tier": self.tier,
+                "project": self.owner.project, "domain": self.owner.domain,
+                "last_activity": self.last_activity.isoformat() if self.last_activity else None,
+                "states": self.states, "agents": self.agents, "running": self.running}
+
+
+@dataclass
+class Plan:
+    order: list[SessionView]
+    collapse: list[str]                         # session ids
+    expand: list[str]
+    tab_labels: list[dict[str, str]]            # session_id, window_id, old, new
+    suggestions: list[dict[str, Any]]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"order": [s.to_dict() for s in self.order], "collapse": self.collapse, "expand": self.expand,
+                "tab_labels": self.tab_labels, "suggestions": self.suggestions}
+
+
+def running_program(pane: dict[str, Any], shells: set[str]) -> bool:
+    """A pane whose foreground is neither a shell nor an agent is doing something (a server, a bot)."""
+    if (pane.get("status") or {}).get("app"):
+        return False
+    name = os.path.basename(str((pane.get("foreground") or {}).get("name") or ""))
+    return bool(name) and name not in shells
+
+
+def pane_activity(pane: dict[str, Any], activity: dict[str, str]) -> dt.datetime | None:
+    times = [parse_time(activity.get(pane["block_id"]))]
+    status = pane.get("status") or {}
+    # Rex resets every program to idle when its server restarts, so an idle timestamp says nothing.
+    if status.get("state") and status.get("state") != "idle":
+        times.append(parse_time(status.get("updated_at")))
+    times = [t for t in times if t]
+    return max(times) if times else None
+
+
+def session_owner(cwds: list[str], resolve: Callable[[str], Owner]) -> Owner:
+    """The project most of the session's panes belong to, else its most common domain."""
+    owners = [resolve(c) for c in cwds if c]
+    projects = Counter(o.project for o in owners if o.project)
+    if projects:
+        top = projects.most_common(1)[0][0]
+        return next(o for o in owners if o.project == top)
+    domains = Counter(o.domain for o in owners if o.domain)
+    return Owner(domain=domains.most_common(1)[0][0]) if domains else Owner()
+
+
+def clean_title(title: str, cwd: str | None) -> str:
+    title = re.sub(r"^[^\w~/]+\s*", "", title or "").strip()   # spinner and status glyphs
+    if not title or (cwd and title in (cwd, cwd.replace(HOME, "~"))) or title.startswith(("~", "/")):
+        return ""
+    return title
+
+
+def make_plan(snapshot: dict[str, Any], resolve: Callable[[str], Owner], config: dict[str, Any],
+              now: dt.datetime) -> Plan:
+    panes_by_session: dict[str, list[dict[str, Any]]] = {}
+    for pane in snapshot.get("panes") or []:
+        panes_by_session.setdefault(pane["session_id"], []).append(pane)
+    activity = snapshot.get("activity") or {}
+    attention, working = set(config["attention_states"]), set(config["working_states"])
+    parked = set(config["parked_statuses"])
+    stale_after = dt.timedelta(days=float(config["stale_days"]))
+    pinned = list(config["pinned"])
+    shells = set(config["shells"])
+
+    views: list[SessionView] = []
+    for s in snapshot.get("sessions") or []:
+        panes = panes_by_session.get(s["session_id"], [])
+        cwds = [str((p.get("foreground") or {}).get("cwd") or "") for p in panes]
+        states = [str((p.get("status") or {}).get("state") or "") for p in panes]
+        times = [t for t in (pane_activity(p, activity) for p in panes) if t]
+        v = SessionView(
+            session_id=s["session_id"], label=str(s.get("label") or ""), owner=session_owner(cwds, resolve),
+            last_activity=max(times) if times else None, states=[x for x in states if x],
+            cwds=[c for c in cwds if c], agents=sum(1 for p in panes if (p.get("status") or {}).get("app")),
+            running=any(running_program(p, shells) for p in panes),
+        )
+        if v.label in pinned:
+            v.tier = "pinned"
+        elif attention & set(states):
+            v.tier = "attention"
+        elif working & set(states):
+            v.tier = "working"
+        elif v.owner.status in parked or (not v.running and (
+                v.last_activity is None or now - v.last_activity > stale_after)):
+            v.tier = "stale"
+        views.append(v)
+
+    domain_order = list(config["domain_order"])
+
+    def domain_rank(v: SessionView) -> tuple[int, str]:
+        d = v.owner.domain
+        if d in domain_order:
+            return (domain_order.index(d), d)
+        return (len(domain_order), d) if d else (len(domain_order) + 1, "")
+
+    def recent_first(v: SessionView) -> float:
+        return -(v.last_activity.timestamp() if v.last_activity else 0.0)
+
+    def key(v: SessionView) -> tuple[Any, ...]:
+        tier = TIERS.index(v.tier)
+        if v.tier == "pinned":
+            return (tier, pinned.index(v.label))
+        if v.tier in ("attention", "working"):
+            return (tier, recent_first(v), v.label)
+        return (tier, domain_rank(v), recent_first(v), v.label)
+
+    order = sorted(views, key=key)
+    expand_tiers = set(config["expand_tiers"])
+    collapse = [v.session_id for v in order if v.tier != "pinned" and v.tier not in expand_tiers]
+    expand = [v.session_id for v in order if v.tier in expand_tiers]
+
+    tab_labels: list[dict[str, str]] = []
+    if config.get("label_tabs"):
+        generic = re.compile(config["generic_tab_label"])
+        seen: set[str] = set()
+        for pane in snapshot.get("panes") or []:
+            wid = pane.get("window_id")
+            old = str(pane.get("window_label") or "")
+            if not wid or wid in seen or not generic.match(old):
+                continue
+            new = clean_title(str(pane.get("title") or ""), (pane.get("foreground") or {}).get("cwd"))
+            new = new[: int(config["tab_label_max"])].rstrip()
+            if new and new != old:
+                seen.add(wid)
+                tab_labels.append({"session_id": pane["session_id"], "window_id": wid, "old": old, "new": new})
+
+    suggestions: list[dict[str, Any]] = []
+    close_after = dt.timedelta(days=float(config["close_days"]))
+    for v in order:
+        # An agent with no readable activity may still be mid-conversation; only evidence suggests closing.
+        unknown_agent = v.last_activity is None and v.agents > 0
+        if v.tier == "stale" and not v.running and not unknown_agent and (
+                v.last_activity is None or now - v.last_activity > close_after):
+            why = ("no panes" if not v.cwds else "no recorded activity") if v.last_activity is None \
+                else f"idle {(now - v.last_activity).days}d"
+            if v.owner.status in parked:
+                why += f", Folio project is {v.owner.status}"
+            suggestions.append({"kind": "close", "session": v.label, "why": why})
+    by_project: dict[str, list[str]] = {}
+    for v in order:
+        if v.owner.project and v.tier != "pinned":
+            by_project.setdefault(v.owner.project, []).append(v.label)
+    for project, labels in by_project.items():
+        if len(labels) > 1:
+            suggestions.append({"kind": "merge", "sessions": labels, "project": project})
+    unknown = sorted({c.replace(HOME, "~") for v in order if not v.owner.project and v.tier != "pinned"
+                      for c in v.cwds if c != HOME})
+    if unknown:
+        suggestions.append({"kind": "unresolved", "dirs": unknown})
+    return Plan(order, collapse, expand, tab_labels, suggestions)
+
+
+# ── Gathering ─────────────────────────────────────────────────────────────────
+
+def rex_cli() -> str:
+    bin_dir = os.environ.get("REX_BIN_DIR") or (
+        f"{HOME}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS")
+    path = os.path.join(bin_dir, "rex")
+    found = path if os.access(path, os.X_OK) else shutil.which("rex")
+    if not found:
+        sys.exit("rex-organize: rex CLI not found (set REX_BIN_DIR)")
+    return found
+
+
+def run_json(cmd: list[str], stdin: str | None = None, timeout: float = 30) -> Any:
+    out = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout)
+    if out.returncode != 0:
+        raise RuntimeError(f"{' '.join(cmd[:3])}: {out.stderr.strip()}")
+    return json.loads(out.stdout or "null")
+
+
+def agent_activity(panes: list[dict[str, Any]], shells: set[str]) -> dict[str, str]:
+    """block_id → when the pane last did something. Claude: its transcript was written. Codex: its
+    session file was written. Anything else: its terminal last got output. Agent TUIs repaint
+    constantly, so their terminal time means nothing; processes are tied to panes by walking up to
+    the pane's shell."""
+    parent: dict[int, int] = {}
+    comm: dict[int, str] = {}
+    tty: dict[int, str] = {}
+    for line in subprocess.run(["ps", "-axo", "pid=,ppid=,tty=,comm="], capture_output=True, text=True).stdout.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) == 4:
+            pid = int(parts[0])
+            parent[pid], tty[pid], comm[pid] = int(parts[1]), parts[2], os.path.basename(parts[3])
+    pane_of: dict[int, str] = {}
+    for p in panes:
+        proc = p.get("process") or {}
+        for entry in [proc.get("child") or {}, *(proc.get("ancestors") or [])]:
+            if entry.get("pid"):
+                pane_of[int(entry["pid"])] = p["block_id"]
+
+    def block_of(pid: int | None) -> str | None:
+        for _ in range(40):
+            if not pid or pid == 1:
+                return None
+            if pid in pane_of:
+                return pane_of[pid]
+            pid = parent.get(pid)
+        return None
+
+    out: dict[str, str] = {}
+
+    def note(block: str | None, mtime: float) -> None:
+        if block:
+            stamp = dt.datetime.fromtimestamp(mtime, dt.timezone.utc).isoformat()
+            out[block] = max(out.get(block, stamp), stamp)
+
+    try:
+        # Rex runs actions without ~/.local/bin on PATH, which is where Claude Code installs itself.
+        claude = shutil.which("claude") or os.path.join(HOME, ".local/bin/claude")
+        agents = run_json([claude, "agents", "--json"], timeout=15) or []
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+        agents = []
+    for a in agents:
+        if a.get("pid") and a.get("sessionId"):
+            for t in glob.glob(os.path.join(HOME, ".claude/projects/*", f"{a['sessionId']}.jsonl")):
+                note(block_of(int(a["pid"])), os.path.getmtime(t))
+
+    codex = [pid for pid, name in comm.items() if name == "codex" and block_of(pid)]
+    if codex:
+        lsof = subprocess.run(["lsof", "-p", ",".join(map(str, codex)), "-Fpn"], capture_output=True, text=True).stdout
+        pid = None
+        for line in lsof.splitlines():
+            if line.startswith("p"):
+                pid = int(line[1:])
+            elif line.startswith("n") and "/.codex/sessions/" in line and line.endswith(".jsonl") and pid:
+                with contextlib.suppress(OSError):
+                    note(block_of(pid), os.path.getmtime(line[1:]))
+
+    for p in panes:
+        if (p.get("status") or {}).get("app"):
+            continue
+        proc = p.get("process") or {}
+        shell = next((a for a in proc.get("ancestors") or [] if os.path.basename(str(a.get("name"))) in shells), None)
+        dev = tty.get(int((shell or {}).get("pid") or 0), "")
+        if dev and dev != "??":
+            with contextlib.suppress(OSError):
+                note(p["block_id"], os.stat(f"/dev/{dev}").st_mtime)
+    return out
+
+
+def gather(rex: str, shells: set[str]) -> dict[str, Any]:
+    state = run_json([rex, "--autostart=false", "do", STATE_SCRIPT])
+    state["activity"] = agent_activity(state.get("panes") or [], shells)
+    return state
+
+
+def domain_from_path(cwd: str, domain_paths: dict[str, str], domains: set[str]) -> str | None:
+    """The configured domain for a directory, longest matching prefix first."""
+    canon = os.path.realpath(os.path.expanduser(cwd))
+    best: tuple[int, str] | None = None
+    for pattern, domain in domain_paths.items():
+        base = os.path.realpath(os.path.expanduser(pattern.replace("/{domain}", "")))
+        if not (canon == base or canon.startswith(base.rstrip("/") + "/")):
+            continue
+        if "{domain}" in pattern:
+            rest = os.path.relpath(canon, base).split(os.sep)[0]
+            hit = rest if rest in domains else None
+        else:
+            hit = domain
+        if hit and (best is None or len(base) > best[0]):
+            best = (len(base), hit)
+    return best[1] if best else None
+
+
+def folio_resolver(config: dict[str, Any]) -> Callable[[str], Owner]:
+    """Reuses yabai-organize's Folio resolver; with Folio unavailable everything is unresolved."""
+    loader = importlib.machinery.SourceFileLoader("yabai_organize", YABAI_ORGANIZE)
+    spec = importlib.util.spec_from_loader("yabai_organize", loader)
+    yo = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = yo
+    loader.exec_module(yo)
+    rules = yo.load_rules()
+    folio = yo.FolioCLI()
+    registry = yo.Registry.from_folio(folio) if folio.available else None
+    if registry is None:
+        return lambda cwd: Owner()
+    domains = {p.domain for p in registry.projects.values()}
+    paths = dict(config["domain_paths"])
+    resolver = yo.ProjectResolver(folio, registry, rules["vault_roots"], description_chars=0)
+
+    def resolve(cwd: str) -> Owner:
+        res = resolver.resolve_cwd(cwd)
+        if res.kind == "project" and res.reference:
+            p = registry.get(res.reference)
+            return Owner(res.reference, p.domain if p else res.reference.split("/", 1)[0], p.status if p else None)
+        if res.kind == "domain" and res.reference:
+            return Owner(domain=res.reference.split("/", 1)[0])
+        return Owner(domain=domain_from_path(cwd, paths, domains))
+    return resolve
+
+
+# ── Applying ──────────────────────────────────────────────────────────────────
+
+APPLY_LUA = r'''
+local plan = rex.json.decode(%s)
+local problems = {}
+local function note(what, err) if err then problems[#problems + 1] = what .. ": " .. tostring(err) end end
+-- The server only lets a connection change sessions it is attached to.
+for _, id in ipairs(plan.sessions) do rex.call("session.attach", { session_id = id }) end
+for _, id in ipairs(plan.order) do
+  local _, err = rex.call("session.move", { session_id = id })
+  note("move", err)
+end
+for _, t in ipairs(plan.tab_labels) do
+  local _, err = rex.call("session.set_window_label", { session_id = t.session_id, window_id = t.window_id, label = t.new })
+  note("label", err)
+end
+if plan.client then
+  for _, id in ipairs(plan.expand) do note("expand", select(2, pcall(rex.client.queue, "session.expand", { session_id = id }))) end
+  for _, id in ipairs(plan.collapse) do note("collapse", select(2, pcall(rex.client.queue, "session.collapse", { session_id = id }))) end
+end
+return { problems = problems }
+'''
+
+
+def app_client(rex: str) -> str | None:
+    try:
+        clients = run_json([rex, "client", "ls", "--json"]).get("clients") or []
+    except (RuntimeError, ValueError):
+        return None
+    for c in clients:
+        info = c.get("info") or {}
+        if info.get("kind") == "app" and info.get("platform") == "macos" and c.get("connection_state") == "connected":
+            return str(c["client_id"])
+    return None
+
+
+def apply(rex: str, plan: Plan, current_order: list[str]) -> list[str]:
+    order = [v.session_id for v in plan.order]
+    payload = {
+        # Moving each session to the end in turn leaves them in plan order.
+        "order": order if order != current_order else [],
+        "sessions": order,
+        "tab_labels": plan.tab_labels, "expand": plan.expand, "collapse": plan.collapse,
+    }
+    client = app_client(rex)
+    payload["client"] = client is not None
+    cmd = [rex, "--autostart=false"] + (["-C", client] if client else []) + ["do", "-"]
+    result = run_json(cmd, stdin=APPLY_LUA % json.dumps(json.dumps(payload)), timeout=60) or {}
+    problems = list(result.get("problems") or [])
+    if client is None:
+        problems.append("no Rex app connected; sessions were ordered but not collapsed")
+    return problems
+
+
+# ── Output ────────────────────────────────────────────────────────────────────
+
+def ago(t: dt.datetime | None, now: dt.datetime) -> str:
+    if t is None:
+        return "—"
+    s = (now - t).total_seconds()
+    if s < 3600:
+        return f"{max(1, int(s // 60))}m"
+    if s < 86400:
+        return f"{int(s // 3600)}h"
+    return f"{int(s // 86400)}d"
+
+
+def render(plan: Plan, now: dt.datetime, verbose: bool) -> str:
+    lines: list[str] = []
+    collapsed = set(plan.collapse)
+    heading = None
+    for v in plan.order:
+        group = v.tier.upper() + (f" · {v.owner.domain or 'unsorted'}" if v.tier in ("idle", "stale") else "")
+        if group != heading:
+            lines.append(("" if heading is None else "\n") + group)
+            heading = group
+        mark = "▹" if v.session_id in collapsed else "▾"
+        state = ",".join(sorted(set(v.states) - {"idle"})) or ""
+        lines.append(f"  {mark} {v.label[:30]:30} {(v.owner.project or '')[:28]:28} {state:10} {ago(v.last_activity, now):>4}")
+    if plan.tab_labels:
+        lines.append("\ntab labels")
+        for t in plan.tab_labels if verbose else plan.tab_labels[:8]:
+            lines.append(f"  {t['old']} → {t['new']}")
+        if not verbose and len(plan.tab_labels) > 8:
+            lines.append(f"  … {len(plan.tab_labels) - 8} more (-v)")
+    if plan.suggestions:
+        lines.append("\nsuggestions")
+        for s in plan.suggestions:
+            if s["kind"] == "close":
+                lines.append(f"  close?  {s['session']} ({s['why']})")
+            elif s["kind"] == "merge":
+                lines.append(f"  merge?  {' + '.join(s['sessions'])} (all {s['project']})")
+            else:
+                lines.append(f"  folio?  no project for: {', '.join(s['dirs'])}")
+    return "\n".join(lines)
+
+
+def log_run(plan: Plan, applied: bool, problems: list[str]) -> None:
+    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+    with open(LOG_PATH, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"at": dt.datetime.now(dt.timezone.utc).isoformat(), "applied": applied,
+                             "problems": problems, **plan.to_dict()}) + "\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Order Rex's sidebar by what needs you.")
+    parser.add_argument("--apply", action="store_true", help="reorder, collapse and relabel (default: show the plan)")
+    parser.add_argument("--json", action="store_true", help="print the plan as JSON")
+    parser.add_argument("-v", "--verbose", action="store_true", help="list every tab label change")
+    parser.add_argument("--state", help="plan from a dumped state instead of the live Rex (implies no --apply)")
+    parser.add_argument("--dump-state", help="write the gathered state to FILE")
+    args = parser.parse_args(argv)
+
+    config = load_config()
+    rex = rex_cli()
+    if args.state:
+        with open(args.state, encoding="utf-8") as fh:
+            snapshot = json.load(fh)
+    else:
+        snapshot = gather(rex, set(config["shells"]))
+    if args.dump_state:
+        with open(args.dump_state, "w", encoding="utf-8") as fh:
+            json.dump(snapshot, fh, indent=1)
+
+    now = dt.datetime.now(dt.timezone.utc)
+    plan = make_plan(snapshot, folio_resolver(config), config, now)
+    problems: list[str] = []
+    applied = bool(args.apply and not args.state)
+    if applied:
+        problems = apply(rex, plan, [s["session_id"] for s in snapshot.get("sessions") or []])
+    log_run(plan, applied, problems)
+
+    if args.json:
+        print(json.dumps({**plan.to_dict(), "applied": applied, "problems": problems}, indent=1))
+    else:
+        print(render(plan, now, args.verbose))
+        print("\n" + ("applied" if applied else "plan only; --apply to reorder, collapse and relabel"))
+        for p in problems:
+            print(f"  ! {p}")
+    return 1 if problems and applied else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
