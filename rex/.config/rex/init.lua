@@ -143,6 +143,22 @@ rex.action{
 }
 rex.bind("ctrl+space>f", "project_session")
 
+-- ── Organize the sidebar (rex-organize; skhd's switcher o runs it too) ───────
+
+rex.action{
+  name = "organize_sessions",
+  title = "Organize Sessions",
+  description = "Sort sessions by what needs you, collapse the quiet ones and name generic tabs.",
+  keywords = "organize sort tidy sidebar attention",
+  run = function(ctx, args)
+    local r, err = rex.exec({ HOME .. "/bin/rex-organize", "--apply" }, { timeout = 60 })
+    if r == nil then error(err, 0) end
+    if not r.ok then error(r.stdout .. r.stderr, 0) end
+    return { output = r.stdout }
+  end,
+}
+rex.bind("ctrl+space>o", "organize_sessions")
+
 -- ── Claude panes (replaces claude-sessions, prefix C) ────────────────────────
 
 local function focused_cwd(ctx)
