@@ -65,7 +65,7 @@ switcher < g ; meet      # g = Google Meet
 switcher < t : skl switcher t rex:nav; skhd -k 'escape'; ~/bin/rex-front client.mode.enter name=nav   # t = Terminal (Rex's nav mode)
 
 ## organize windows (Folio registry + Jev for ambiguous windows; see yabai-organize --help)
-switcher < o : skl switcher o organize; ~/bin/yabai-organize & \
+switcher < o : skl switcher o organize; ~/bin/yabai-organize & ~/bin/rex-organize --apply >/dev/null 2>&1 & \
     sketchybar --trigger keybind_flash ACTION="organize"; skhd -k 'escape'
 
 ## launch terminal
