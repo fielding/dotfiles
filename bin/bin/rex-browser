@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # rex-browser — $BROWSER that keeps local pages beside your work in Rex.
 #
+#   rex-browser URL...         local pages to a browser pane, the rest to the default browser
+#   rex-browser --pane URL...  every URL to a browser pane
+#
 # In a Rex pane, localhost / 127.0.0.1 / *.localhost URLs and local .html files
 # open in a terminal-browser split next to the pane that asked (or as a tab in
 # the browser already there). Everything else, and everything outside Rex, goes
 # to the default macOS browser, which has your logins.
+#
+# The pane follows macOS's light/dark appearance even though Rex stays dark.
 
 set -uo pipefail
 
@@ -30,14 +35,30 @@ is_local() {
   return 1
 }
 
+# terminal-browser has no theme setting: it tells pages prefers-color-scheme from
+# its pane's background, read once at startup. So a light pane is set before it starts.
+open_in_pane() {
+  local url=$1 tb key
+  tb=$(command -v terminal-browser) || return 1
+  key=$("$tb" ls --json 2>/dev/null | jq -r '[.browsers[]? | select(.inCurrentTab)][0].key // empty')
+  if [[ -n "$key" ]]; then
+    "$tb" new-tab --browser "$key" "$url" </dev/null >/dev/null 2>&1
+    return
+  fi
+  local light=""
+  [[ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" == Dark ]] || light=1
+  rex run --split right --shell=none -- /bin/sh -c '
+    [ -n "$1" ] && printf "\033]11;rgb:ffff/ffff/ffff\007"
+    exec "$2" open "$3"' rex-browser "$light" "$tb" "$url" >/dev/null
+}
+
+force_pane=""
+if [[ "${1:-}" == --pane ]]; then force_pane=1; shift; fi
+
 status=0
 for url in "$@"; do
-  if [[ -n "${REX_BLOCK:-}" ]] && command -v terminal-browser >/dev/null && is_local "$url"; then
-    # Without a terminal attached, new-tab opens its browser in a split instead of taking
-    # over the calling program's pane.
-    if terminal-browser new-tab "$url" </dev/null >/dev/null 2>&1; then
-      continue
-    fi
+  if [[ -n "${REX_BLOCK:-}" ]] && { [[ -n "$force_pane" ]] || is_local "$url"; }; then
+    open_in_pane "$url" && continue
   fi
   open "$url" || status=$?
 done
