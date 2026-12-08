@@ -15,6 +15,7 @@ is a stow package; running `stow <name>` symlinks its contents into `~`.
 | `claude`     | Claude Code global settings, hooks, status line, themes            |
 | `codex`      | OpenAI Codex CLI config                                            |
 | `fastfetch`  | system info banner at shell startup                                |
+| `finicky`    | Finicky link router: links clicked in Rex open in a browser pane   |
 | `fonts`      | installed font files                                               |
 | `gate`       | operator config for the gate/retro/handoff skills (vault, routing) |
 | `ghostty`    | Ghostty terminal config                                            |
