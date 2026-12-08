@@ -13,6 +13,11 @@
 
 set -uo pipefail
 
+# Links clicked in Rex arrive without your shell's PATH, and terminal-browser runs rex itself.
+PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+command -v rex >/dev/null ||
+  PATH="$PATH:$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS"
+
 is_local() {
   local url=$1
   case "$url" in
@@ -40,17 +45,36 @@ is_local() {
 open_in_pane() {
   local url=$1 tb key
   tb=$(command -v terminal-browser) || return 1
-  key=$("$tb" ls --json 2>/dev/null | jq -r '[.browsers[]? | select(.inCurrentTab)][0].key // empty')
+  # Matched against Rex's own panes: terminal-browser keeps listing browsers whose
+  # pane was closed, and doesn't know the current tab when run from a Rex action.
+  local panes
+  panes=$(rex block ls -s "$REX_BLOCK" --json 2>/dev/null |
+    jq -c --arg b "$REX_BLOCK" '.blocks as $all | ($all[] | select(.block_id == $b) | .window_id) as $tab
+      | [$all[] | select(.window_id == $tab) | .block_id]')
+  key=$("$tb" ls --all --json 2>/dev/null |
+    jq -r --argjson live "${panes:-[]}" '[.browsers[]? | select(.pane.pane as $p | $live | index($p))][0].key // empty')
   if [[ -n "$key" ]]; then
     "$tb" new-tab --browser "$key" "$url" </dev/null >/dev/null 2>&1
     return
   fi
   local light=""
   [[ "$(defaults read -g AppleInterfaceStyle 2>/dev/null)" == Dark ]] || light=1
-  rex run --split right --shell=none -- /bin/sh -c '
+  local pane
+  pane=$(rex run --split right --shell=none --json -- /bin/sh -c '
     [ -n "$1" ] && printf "\033]11;rgb:ffff/ffff/ffff\007"
-    exec "$2" open "$3"' rex-browser "$light" "$tb" "$url" >/dev/null
+    exec "$2" open "$3"' rex-browser "$light" "$tb" "$url" | jq -r '.block_ids[0] // empty') || return 1
+  # Hold the lock until the browser registers, so a quick second link becomes a tab in
+  # it rather than another split.
+  for _ in $(seq 40); do
+    "$tb" ls --all --json 2>/dev/null | jq -e --arg p "$pane" 'any(.browsers[]?; .pane.pane == $p)' >/dev/null && return 0
+    sleep 0.25
+  done
 }
+
+# One link at a time: mkdir is atomic, and macOS has no flock(1).
+lock="${TMPDIR:-/tmp}/rex-browser.lock"
+for _ in $(seq 80); do mkdir "$lock" 2>/dev/null && break; sleep 0.25; done
+trap 'rmdir "$lock" 2>/dev/null' EXIT
 
 force_pane=""
 if [[ "${1:-}" == --pane ]]; then force_pane=1; shift; fi
@@ -59,6 +83,8 @@ status=0
 for url in "$@"; do
   if [[ -n "${REX_BLOCK:-}" ]] && { [[ -n "$force_pane" ]] || is_local "$url"; }; then
     open_in_pane "$url" && continue
+    # Asked for the pane: failing loudly beats quietly landing in another browser.
+    [[ -n "$force_pane" ]] && { echo "rex-browser: couldn't open $url in a pane" >&2; status=1; continue; }
   fi
   open "$url" || status=$?
 done
