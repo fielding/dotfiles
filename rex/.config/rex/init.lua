@@ -159,6 +159,23 @@ rex.action{
 }
 rex.bind("ctrl+space>o", "organize_sessions")
 
+-- ── Links clicked in Rex open in a browser pane (Finicky → Rex Link Opener) ───
+
+rex.action{
+  name = "open_url_in_pane",
+  title = "Open URL in Browser Pane",
+  description = "Open a URL in terminal-browser beside the focused pane, or as a tab in the browser already there.",
+  keywords = "browser url link web open",
+  args = { url = "string" },
+  run = function(ctx, args)
+    if ctx.block_id == nil then error("no focused pane to open the browser beside", 0) end
+    local r, err = rex.exec({ HOME .. "/bin/rex-browser", "--pane", args.url },
+      { env = { REX_BLOCK = ctx.block_id }, timeout = 30 })
+    if r == nil then error(err, 0) end
+    if not r.ok then error(r.stdout .. r.stderr, 0) end
+  end,
+}
+
 -- ── Claude panes (replaces claude-sessions, prefix C) ────────────────────────
 
 local function focused_cwd(ctx)
