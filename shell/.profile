@@ -30,7 +30,8 @@ fi
 # Defaults
 EDITOR=vim
 PAGER=less
-BROWSER=open
+# Local pages open beside the Rex pane that asked; everything else goes to the default browser.
+BROWSER="$HOME/bin/rex-browser"
 LESS="-R"
 export EDITOR PAGER BROWSER LESS
 
