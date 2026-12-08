@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# rex-link-open URL — open a link clicked in Rex in a browser pane beside the focused pane.
+#
+# Finicky sends links clicked in Rex to "Rex Link Opener.app" (built by
+# rex-link-opener-install), which runs this. If Rex can't take the link it goes to
+# Chrome, so a click is never lost.
+
+set -uo pipefail
+
+url=${1:?usage: rex-link-open URL}
+rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+PATH="/opt/homebrew/bin:/usr/bin:/bin:$PATH"
+
+# The action needs the app's focused pane, so it runs on the connected Mac app.
+client=$("$rex" client ls --json 2>/dev/null | jq -r '
+  [.clients[]? | select(.info.kind == "app" and .info.platform == "macos"
+                         and .connection_state == "connected") | .client_id][0] // empty')
+
+if [[ -n "$client" ]] && err=$("$rex" -C "$client" --timeout 40s do open_url_in_pane "url=$url" 2>&1 >/dev/null); then
+  exit 0
+fi
+echo "$(date +%T) fell back to Chrome for $url: ${err:-no Rex app connected}" >>"$HOME/.local/state/rex-browser.log"
+open -b com.google.chrome "$url"

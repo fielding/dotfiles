@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# rex-link-opener-install — build ~/Applications/Rex Link Opener.app.
+#
+# Finicky can only hand a link to an app, not run a command, so this applet
+# receives http(s) links and passes them to rex-link-open.
+
+set -euo pipefail
+
+app="$HOME/Applications/Rex Link Opener.app"
+src=$(mktemp -d)
+trap 'rm -rf "$src"' EXIT
+
+cat >"$src/main.applescript" <<EOF
+on open location theURL
+	do shell script quoted form of "$HOME/bin/rex-link-open" & " " & quoted form of theURL & " >/dev/null 2>&1 &"
+end open location
+EOF
+
+mkdir -p "$HOME/Applications"
+rm -rf "$app"
+osacompile -o "$app" "$src/main.applescript"
+
+plist="$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy \
+  -c "Add :CFBundleIdentifier string com.fielding.rex-link-opener" \
+  -c "Add :LSUIElement bool true" \
+  -c "Add :CFBundleURLTypes array" \
+  -c "Add :CFBundleURLTypes:0 dict" \
+  -c "Add :CFBundleURLTypes:0:CFBundleURLName string Web links" \
+  -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+  -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string http" \
+  -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:1 string https" \
+  "$plist"
+
+codesign --force --sign - "$app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+echo "built $app"
